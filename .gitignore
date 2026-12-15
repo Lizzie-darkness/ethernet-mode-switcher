@@ -1,0 +1,10 @@
+.vs/
+bin/
+obj/
+*.pdb
+*.tmp
+*.user
+*.suo
+
+# El binario reproducible se incluye deliberadamente.
+!EthernetModeSwitcher.exe

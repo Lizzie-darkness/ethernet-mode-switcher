@@ -1,0 +1,5 @@
+interface:
+  display_name: "Conmutador de Ethernet"
+  short_description: "Cambia entre router e Internet compartido"
+  brand_color: "#276EF1"
+  default_prompt: "Usa $switch-ethernet-mode para revisar y cambiar el modo de Ethernet de este equipo."
