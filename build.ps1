@@ -37,4 +37,9 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $output = Get-Item -LiteralPath (Join-Path $projectDir 'EthernetModeSwitcher.exe')
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $output.FullName).Hash
+$checksumPath = Join-Path $projectDir 'SHA256SUMS.txt'
+[IO.File]::WriteAllText($checksumPath, "$hash  EthernetModeSwitcher.exe`n", (New-Object Text.UTF8Encoding($false)))
+
 Write-Host "Compilado: $($output.FullName) ($([math]::Round($output.Length / 1KB, 1)) KB)"
+Write-Host "SHA-256: $hash"

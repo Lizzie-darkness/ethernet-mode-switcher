@@ -1,0 +1,40 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build executable
+        shell: powershell
+        run: .\build.ps1
+
+      - name: Parse PowerShell engine
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [void][Management.Automation.Language.Parser]::ParseFile(
+            "$PWD\skill\switch-ethernet-mode\scripts\ethernet-mode.ps1",
+            [ref]$tokens,
+            [ref]$errors
+          )
+          if ($errors.Count) {
+            $errors | Format-List
+            throw 'PowerShell parse failed.'
+          }
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: EthernetModeSwitcher-windows
+          path: |
+            EthernetModeSwitcher.exe
+            SHA256SUMS.txt
