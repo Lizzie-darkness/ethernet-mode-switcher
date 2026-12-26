@@ -1,5 +1,9 @@
 # Ethernet Mode Switcher
 
+**Windows 11 · Versión 2.1.0** · [Descargar paquete completo](../../releases/latest) · [Migración paso a paso](docs/WINDOWS11.md)
+
+Para repetir el montaje en otra laptop descarga el ZIP completo de la versión. El ejecutable cambia el modo con un botón. La tarea opcional recupera el Wi‑Fi cuando falla la renovación DHCP o se pierde Internet. Durante la instalación se identifican los puertos y la red de destino.
+
 Conmutador mínimo para Windows que resuelve una sola tarea: alternar el puerto Ethernet entre **recibir Internet** y **compartir el Internet del Wi‑Fi hacia un access point**.
 
 La aplicación visual y la skill para agentes usan el mismo motor PowerShell. No hay dos implementaciones de la configuración de red.
@@ -23,6 +27,10 @@ En modo Compartir, el access point debe estar en **AP/bridge**, con su DHCP desa
 La app confirma la operación, aplica el cambio y ejecuta verificaciones. Está sin firma digital; Windows puede mostrar “Editor desconocido”.
 
 ## Integración con agentes de IA
+
+Instala las dos carpetas dentro de `skill` para usar el conmutador y la [skill de mantenimiento](skill/maintain-ethernet-sharing/SKILL.md). La gestión del monitor también funciona desde PowerShell sin un agente.
+
+> Usa $maintain-ethernet-sharing para revisar el último corte, el estado de la tarea y proponer una mejora comprobable.
 
 La carpeta [`skill/switch-ethernet-mode`](skill/switch-ethernet-mode) contiene una skill instalable para agentes compatibles con skills de Codex. El agente puede diagnosticar, pedir confirmación, cambiar el modo y verificarlo usando el mismo script embebido en el `.exe`.
 
@@ -52,7 +60,7 @@ El build usa `csc.exe`, incrusta el motor de la skill como recurso y produce un 
 ## Seguridad y alcance
 
 - Requiere administrador porque cambia IP, DNS e ICS.
-- Solo modifica los adaptadores seleccionados por defecto: `Wi‑Fi` y `Ethernet`.
+- El motor identifica los adaptadores físicos por tipo. Si hay varias opciones, usa los nombres exactos con PowerShell.
 - Cada transición puede cortar la red durante unos segundos.
 - La app no configura el access point ni reemplaza su firmware.
 - No pruebes cambios remotos si tu sesión depende del mismo Ethernet.

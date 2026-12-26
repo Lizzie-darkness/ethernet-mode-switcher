@@ -15,8 +15,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Alterna Ethernet entre DHCP e Internet Connection Sharing")]
 [assembly: AssemblyCompany("Open source contributors")]
 [assembly: AssemblyProduct("Conmutador de Ethernet")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyFileVersion("2.1.0.0")]
 
 namespace EthernetModeSwitcher
 {
@@ -290,8 +290,10 @@ namespace EthernetModeSwitcher
                 try
                 {
                     NetworkState verificationState = ParseState(verification.Output);
-                    verified = verificationState.Success;
-                    verificationDetail = verificationState.FailureSummary;
+                    verified = verificationState.Success && verificationState.Mode == requestedAction;
+                    if (verificationState.Mode != requestedAction)
+                        verificationDetail = "Windows detectó otro modo. " + verificationState.FailureSummary;
+                    else verificationDetail = verificationState.FailureSummary;
                 }
                 catch (Exception ex)
                 {
@@ -349,7 +351,7 @@ namespace EthernetModeSwitcher
             }
             else
             {
-                ShowUnknown("CONFIGURACIÓN NO RECONOCIDA", "Se puede restablecer Ethernet a DHCP automático.");
+                ShowUnknown("CONFIGURACIÓN NO RECONOCIDA", "Revisa adaptadores y roles ICS antes de cambiar.");
             }
         }
 
@@ -360,7 +362,7 @@ namespace EthernetModeSwitcher
             modeLabel.ForeColor = Orange;
             topologyLabel.Text = "Windows no coincide con los dos modos soportados";
             detailLabel.Text = detail;
-            actionButton.Text = "RESTABLECER ETHERNET A DHCP";
+            actionButton.Text = "REVISA LOS ADAPTADORES";
             actionButton.BackColor = Blue;
             actionButton.Enabled = true;
         }
@@ -374,7 +376,7 @@ namespace EthernetModeSwitcher
 
         private void SetBusy(bool busy, string message)
         {
-            actionButton.Enabled = !busy && currentMode != "Loading";
+            actionButton.Enabled = !busy && (currentMode == "Share" || currentMode == "Receive");
             refreshButton.Enabled = !busy;
             progress.Visible = busy;
             UseWaitCursor = busy;
@@ -396,7 +398,7 @@ namespace EthernetModeSwitcher
                 using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
                 {
                     string path = Path.Combine(Path.GetTempPath(), "ethernet-mode-" + Guid.NewGuid().ToString("N") + ".ps1");
-                    File.WriteAllText(path, reader.ReadToEnd(), new UTF8Encoding(false));
+                    File.WriteAllText(path, reader.ReadToEnd(), new UTF8Encoding(true));
                     return path;
                 }
             }
@@ -424,7 +426,7 @@ namespace EthernetModeSwitcher
             info.FileName = "powershell.exe";
             info.Arguments =
                 "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + enginePath +
-                "\" -Action " + action + " -SourceAdapter \"Wi-Fi\" -TargetAdapter \"Ethernet\"" +
+                "\" -Action " + action +
                 (apply ? " -Apply" : "");
             info.UseShellExecute = false;
             info.CreateNoWindow = true;

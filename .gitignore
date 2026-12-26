@@ -5,6 +5,8 @@ obj/
 *.tmp
 *.user
 *.suo
+*.zip
+*.local.json
 
 # El binario reproducible se incluye deliberadamente.
 !EthernetModeSwitcher.exe

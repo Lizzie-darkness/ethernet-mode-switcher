@@ -1,0 +1,74 @@
+# Migrar a otra laptop con Windows 11
+
+Usa el ZIP `EthernetModeSwitcher-2.1.0-Windows11.zip` de la publicación. Extrae todo en una carpeta nueva. El EXE funciona solo para conmutar. Los scripts de recuperación y las skills vienen en el ZIP. El ejecutable y los scripts están sin firma.
+
+## 1. Preparar y comprobar
+
+Conecta la laptop al Wi‑Fi que recibirá Internet. Guarda la red para todos los usuarios con el nombre del perfil igual al SSID. Usa IPv4 por DHCP. Deja activo un solo Wi‑Fi. Conecta el Ethernet dedicado al AP en modo puente, con DHCP del AP apagado y sin otro enlace al router. Evita conectar simultáneamente las dos laptops al mismo AP con ICS activo. Mantén la laptop despierta.
+
+Desde la carpeta extraída abre **Windows PowerShell de 64 bits** como administrador. Comprueba el hash del ZIP contra el de la publicación, después el del ejecutable y los adaptadores.
+
+```powershell
+if ((Get-FileHash .\EthernetModeSwitcher.exe).Hash -ne ((Get-Content .\SHA256SUMS.txt -Raw) -split ' ')[0]) { throw 'Hash incorrecto' }
+$engine = '.\skill\switch-ethernet-mode\scripts\ethernet-mode.ps1'
+$monitor = '.\skill\maintain-ethernet-sharing\scripts\Recovery.ps1'
+Get-NetAdapter -Physical | Format-Table Name,Status,LinkSpeed
+& $engine -Action Status
+& $monitor -Action Inspect
+```
+
+Espera `Online`. Si Windows bloquea los scripts descargados, revisa el origen y el contenido antes de desbloquear los archivos de esta versión. Si Windows restringe la lectura del SSID, revisa los permisos de ubicación. Si hay varios puertos físicos, usa los scripts con nombres exactos en cada paso, por ejemplo `& $engine -Action Status -SourceAdapter 'Wi-Fi 2' -TargetAdapter 'Ethernet 3'`. La app requiere una pareja inequívoca. Los controladores deben identificar los medios físicos como Wi-Fi (1 o 9) y Ethernet (14).
+
+## 2. Compartir y comprobar
+
+Abre `EthernetModeSwitcher.exe`. Si ya indica Compartiendo, pasa a la comprobación. Si indica Recibiendo, pulsa Compartir y confirma. El cambio reemplaza la configuración IPv4 del cable y puede interrumpir el acceso remoto. Si aparece una configuración personalizada, revisa primero IP fija, VPN, otras parejas ICS y conflictos con 192.168.137.0/24.
+
+```powershell
+& $engine -Action Verify
+```
+
+Comprueba modo `Share`, éxito global y todas las pruebas. En un teléfono con los datos móviles apagados, conéctate al AP y abre una página nueva. Espera IP 192.168.137.x y puerta de enlace 192.168.137.1. Si la laptop navega y el teléfono falla, revisa el AP, el cable, DHCP y DNS del cliente.
+
+## 3. Activar la recuperación opcional
+
+```powershell
+& $monitor -Action Install -Apply
+Start-Sleep -Seconds 25
+& $monitor -Action Status | ConvertTo-Json -Depth 4
+```
+
+Comprueba que el estado sea `Online` y que la fecha UTC avance al repetir Status después de un minuto. La tarea local `EthernetModeSwitcher-WifiRecovery` corre como SYSTEM al arrancar y cada minuto, también con batería. Guarda una copia del código y de los identificadores locales en la tarea, sin exportar contraseñas. El estado más reciente se guarda en `HKLM:\SOFTWARE\EthernetModeSwitcherWifiRecovery`. El ZIP no incluye los datos de la laptop de origen.
+
+- `Inactive` indica que no se cumplen las condiciones de compartir, por ejemplo modo Recibir, cable desconectado o roles ICS incompletos.
+- `Skip` indica otra red o SSID indeterminado. Si persiste, revisa el perfil y los permisos de Windows para consultar WLAN.
+- `NoLeaseOrRoute`, `Offline` y `Disconnected` cuentan como fallas. La tarea revisa DHCP, ruta y HTTPS por la IP del Wi‑Fi hacia Microsoft y, si falla, Cloudflare. Un portal cautivo, un proxy obligatorio o filtrado de ambos destinos puede provocar falsos positivos.
+- Tras tres fallas y una nueva comprobación intenta renovar DHCP. Si persiste el problema puede desconectar y reconectar el perfil guardado. Si ya está desconectado intenta conectarlo. El intervalo mínimo es 15 minutos entre intentos. Pausa antes de desconectar deliberadamente el Wi‑Fi. El monitor requiere ICS activo y se detiene ante un cambio de pareja. Con el equipo suspendido o el proveedor caído la continuidad depende de la recuperación de esos servicios.
+
+## 4. Gestión y reversión
+
+Ejecuta una acción por vez desde la carpeta del paquete en PowerShell de administrador.
+
+```powershell
+& $monitor -Action Pause -Apply
+& $monitor -Action Resume -Apply
+& $monitor -Action Remove -Apply
+```
+
+Para actualizar, pausa, espera a que termine la ejecución y retira la tarea. Conserva el paquete anterior para reinstalarlo si hace falta. Instala de nuevo desde la nueva versión con el Wi‑Fi correcto conectado. Repite este proceso si cambias de red o adaptador. Retirar la tarea elimina su estado y conserva el modo de Ethernet. Para volver a recibir Internet conecta el router y usa Recibir en la app.
+
+## 5. Instalar las dos skills en la cuenta de uso diario
+
+Desde la raíz extraída, con el usuario que utilizará el agente, ejecuta lo siguiente. Si ya existe una skill, revisa las diferencias antes de actualizarla.
+
+```powershell
+$base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+$dest = Join-Path $base 'skills'
+New-Item -ItemType Directory -Path $dest -Force | Out-Null
+foreach ($name in 'switch-ethernet-mode','maintain-ethernet-sharing') {
+    $folder = Join-Path $dest $name
+    if (Test-Path -LiteralPath $folder) { Write-Warning "Ya existe $name"; continue }
+    Copy-Item -LiteralPath ".\skill\$name" -Destination $folder -Recurse
+}
+```
+
+Prueba con «Usa $maintain-ethernet-sharing para revisar la tarea y diagnosticar el último corte» o «Usa $switch-ethernet-mode para verificar el modo actual». Para contribuir, usa el repositorio completo y ejecuta `build.ps1` y `tests/Offline.ps1` desde la raíz.

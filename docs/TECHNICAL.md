@@ -65,7 +65,7 @@ La aplicación compila ese mismo archivo como recurso `EthernetModeSwitcher.ethe
 
 ### A Receive
 
-1. Enumerar la pareja ICS mediante `HNetCfg.HNetShare`.
+1. Enumerar la pareja ICS con el objeto COM de Internet Connection Sharing.
 2. Desactivar sharing solamente en `SourceAdapter` y `TargetAdapter`.
 3. Habilitar DHCP IPv4 en Ethernet.
 4. Restaurar DNS automático.
@@ -148,7 +148,8 @@ El binario es reproducible pero no está firmado. Verifica el código, compílal
 
 ## Límites conocidos
 
-- Los nombres por defecto son `Wi‑Fi` y `Ethernet`; el script permite sobrescribirlos, la UI mínima no.
+- La UI detecta un Wi-Fi físico y un Ethernet físico. Con varias opciones usa los nombres exactos mediante PowerShell.
+- La recuperación automática es opcional. Consulta [instalación y mantenimiento](WINDOWS11.md).
 - ICS usa por defecto `192.168.137.0/24` en las versiones de Windows objetivo.
 - El test HTTP depende de `curl.exe` y `msftconnecttest.com`.
 - El proyecto no administra el AP, sus credenciales, SSID ni seguridad inalámbrica.

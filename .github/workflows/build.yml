@@ -31,6 +31,10 @@ jobs:
             throw 'PowerShell parse failed.'
           }
 
+      - name: Simulate recovery and verify embedded engine
+        shell: powershell
+        run: .\tests\Offline.ps1
+
       - name: Upload executable
         uses: actions/upload-artifact@v4
         with:
@@ -38,3 +42,7 @@ jobs:
           path: |
             EthernetModeSwitcher.exe
             SHA256SUMS.txt
+            skill/
+            docs/
+            README.md
+            LICENSE

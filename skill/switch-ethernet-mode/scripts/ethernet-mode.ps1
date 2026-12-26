@@ -2,8 +2,8 @@
 param(
     [ValidateSet('Status', 'Receive', 'Share', 'Verify')]
     [string]$Action = 'Status',
-    [string]$SourceAdapter = 'Wi-Fi',
-    [string]$TargetAdapter = 'Ethernet',
+    [string]$SourceAdapter,
+    [string]$TargetAdapter,
     [switch]$Apply,
     [switch]$Elevate,
     [Parameter(DontShow = $true)]
@@ -12,6 +12,17 @@ param(
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
+if (!$ResultPath) { [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false) }
+
+function Resolve-Port([string]$AliasName, [int[]]$Media, [string]$Kind) {
+    $ports = @(Get-NetAdapter -Physical | Where-Object {
+        [int]$_.NdisPhysicalMedium -in $Media -and (!$AliasName -or $_.Name -eq $AliasName)
+    })
+    if ($ports.Count -ne 1 -or [WildcardPattern]::ContainsWildcardCharacters($ports[0].Name)) {
+        throw "Selecciona un solo adaptador fisico de tipo $Kind mediante su nombre exacto."
+    }
+    return $ports[0].Name
+}
 
 function Test-IsAdministrator {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -45,7 +56,7 @@ function Invoke-ElevatedCopy {
         throw 'El proceso elevado no devolvió un resultado.'
     }
 
-    try { Get-Content -LiteralPath $temporaryResult -Raw }
+    try { Get-Content -LiteralPath $temporaryResult -Raw -Encoding UTF8 }
     finally { Remove-Item -LiteralPath $temporaryResult -Force -ErrorAction SilentlyContinue }
 }
 
@@ -111,6 +122,8 @@ function Get-ModeState {
     $sharingConfirmed = $ics.SourceEnabled -and $ics.SourceRole -eq 'Public' -and $ics.TargetEnabled -and $ics.TargetRole -eq 'Private'
 
     if ($sharingConfirmed) { $mode = 'Share' }
+    elseif (!$ics.Available -and (Test-IsAdministrator)) { $mode = 'Custom' }
+    elseif ($ics.SourceEnabled -or $ics.TargetEnabled) { $mode = 'Custom' }
     elseif ($targetIpInterface.Dhcp.ToString() -eq 'Enabled') { $mode = 'Receive' }
     elseif ($hasPrivateAddress) { $mode = 'ShareUnconfirmed' }
     else { $mode = 'Custom' }
@@ -203,6 +216,7 @@ function Test-CurrentMode {
     }
 
     if ($state.Mode -eq 'Receive') {
+        Add-Check 'ICS disabled' ($state.Ics.Available -and !$state.Ics.SourceEnabled -and !$state.Ics.TargetEnabled) $state.Ics.Error
         $usableAddress = @($state.Target.Addresses | Where-Object { $_ -notlike '169.254.*' }) | Select-Object -First 1
         Add-Check 'DHCP habilitado' ($state.Target.Dhcp -eq 'Enabled') $state.Target.Dhcp
         Add-Check 'Dirección IPv4 utilizable' ([bool]$usableAddress) (($state.Target.Addresses -join ', '))
@@ -213,6 +227,8 @@ function Test-CurrentMode {
         Add-Check 'HTTP por Ethernet' ($http -eq $true) ($(if ($null -eq $http) { 'curl.exe no disponible' } else { $http.ToString() }))
     }
     elseif ($state.Mode -eq 'Share' -or $state.Mode -eq 'ShareUnconfirmed') {
+        Add-Check 'Ethernet link' ($state.Target.Status -eq 'Up') $state.Target.Status
+        Add-Check 'Private route' ($state.Target.Gateways.Count -eq 0 -and $state.Target.Dhcp -eq 'Disabled') $state.Target.Dhcp
         Add-Check 'IP privada 192.168.137.1/24' ($state.Target.Addresses -contains '192.168.137.1/24') (($state.Target.Addresses -join ', '))
         Add-Check 'ICS origen público' ($state.Ics.SourceEnabled -and $state.Ics.SourceRole -eq 'Public') ($state.Ics.SourceRole)
         Add-Check 'ICS Ethernet privado' ($state.Ics.TargetEnabled -and $state.Ics.TargetRole -eq 'Private') ($state.Ics.TargetRole)
@@ -233,6 +249,8 @@ function Test-CurrentMode {
     }
 }
 
+$SourceAdapter = Resolve-Port $SourceAdapter @(1,9) 'Wi-Fi'
+$TargetAdapter = Resolve-Port $TargetAdapter @(14) 'Ethernet'
 if ($SourceAdapter -eq $TargetAdapter) { throw 'SourceAdapter y TargetAdapter deben ser distintos.' }
 $requiresMutation = $Action -in @('Receive', 'Share')
 if ($requiresMutation -and -not $Apply) {

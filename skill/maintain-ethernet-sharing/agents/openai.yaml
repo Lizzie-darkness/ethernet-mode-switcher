@@ -1,0 +1,4 @@
+interface:
+  display_name: "Mantenimiento de Internet compartido"
+  short_description: "Instala, revisa y mejora la recuperación de Wi-Fi e ICS"
+  default_prompt: "Usa $maintain-ethernet-sharing para revisar el monitor y diagnosticar cortes del access point."

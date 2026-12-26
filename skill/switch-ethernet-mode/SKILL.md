@@ -5,7 +5,7 @@ description: Diagnose and switch a Windows PC's Ethernet between receiving upstr
 
 # Switch Ethernet Mode
 
-Manage the two supported topologies through [`scripts/ethernet-mode.ps1`](scripts/ethernet-mode.ps1). Defaults are `Wi-Fi` as the Internet source and `Ethernet` as the cable port.
+Manage the two supported topologies through [`scripts/ethernet-mode.ps1`](scripts/ethernet-mode.ps1). Auto-detect one physical Wi-Fi and one Ethernet port. If ambiguous, inspect Get-NetAdapter -Physical and supply exact -SourceAdapter and -TargetAdapter names consistently, including during verification.
 
 ## Workflow
 
