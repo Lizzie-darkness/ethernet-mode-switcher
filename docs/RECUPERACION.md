@@ -1,0 +1,57 @@
+# Recuperación del Wi‑Fi y de la conexión compartida en Windows 11
+
+La tarea `EthernetModeSwitcher-WifiRecovery` ejecuta [Monitor.ps1](../skill/maintain-ethernet-sharing/scripts/Monitor.ps1) al iniciar y cada minuto. [Recovery.ps1](../skill/maintain-ethernet-sharing/scripts/Recovery.ps1) instala, actualiza, pausa, reanuda o retira esa tarea. [Report.ps1](../skill/maintain-ethernet-sharing/scripts/Report.ps1) permite observar la red durante un período y resumir incidencias. Para instalar en otra PC sigue [la guía de Windows 11](WINDOWS11.md).
+
+## Qué aprendimos del 21 al 28 de diciembre de 2026
+
+El análisis abarcó siete días hasta la tarde del 28, hora del centro de México. Las horas de Windows son locales. Las bitácoras de las tareas usan UTC.
+
+| Evidencia observada | Respuesta de la versión 2.2.0 |
+|---|---|
+| Windows registró 15 rechazos de concesión y 15 errores de renovación DHCP en Wi‑Fi. Varios eventos pueden pertenecer al mismo corte. En dos incidentes se alternaron dos subredes bajo el mismo SSID. | Verificar IP del Wi‑Fi, ruta y HTTPS antes de decidir. La detección evita depender del proveedor, de una IP pública o de un punto de acceso concreto. |
+| El 27, después de reiniciar, Windows conservaba los roles pero el servicio estaba detenido. Al arrancarlo pasaron las pruebas antiguas. Aun así, hubo ocho paquetes DHCP entrantes y cero salientes. | Examinar el servicio y los puertos UDP de su proceso. Revalidar después de arrancarlo. Si persiste la ausencia de ambos puertos, recuperar la pareja compartida. |
+| Durante la reparación, Windows rechazó crear de nuevo la dirección que Ethernet ya tenía. Conservarla y volver a habilitar los roles recuperó las respuestas DHCP y el cliente confirmó navegación. | El conmutador conserva la dirección privada válida al reaplicar Compartir. Verify incluye UDP 67 y 53. |
+| El 28 a las 19:19 falló HTTPS por nombre y por IP. Después de reconectar hubo fallos al resolver nombres y alcanzar Internet. A las 19:22:49 Windows volvió a confirmar Internet. | Distinguir caída del origen y fallo de la red privada. Comprobar el resultado de cada acción y permitir reiniciar solo el adaptador de origen si persiste el corte. |
+| Dos tareas recuperaban el Wi‑Fi cada minuto con criterios y temporizadores diferentes. Una tercera comprobaba ICS cada diez minutos. Se encontraron errores de perfil y de lectura de fechas. | Una sola tarea coordina ambas recuperaciones. Guarda tiempos UTC, compara intervalos y registra cambios de estado. |
+
+Olvidar la red y restablecer el contador de datos precedió a un reinicio. La evidencia no permite atribuirles la recuperación. El monitor usa el perfil guardado. Conserva las credenciales, los contadores y la configuración del AP.
+
+## Cuándo actúa
+
+Primero comprueba los dos dispositivos físicos por nombre e identificador, el enlace, DHCP, la dirección privada sin ruta predeterminada y los dos roles de ICS. Ante otra pareja, modo Recibir o cable desconectado queda inactivo. Comprueba la red elegida y enlaza las pruebas HTTPS a la IPv4 del Wi‑Fi. Consulta Google, Microsoft y, como alternativa por dirección IP, Cloudflare. Las pruebas dependen de la salida directa y de certificados TLS válidos.
+
+Exige tres comprobaciones fallidas del mismo lado, con menos de cuatro minutos entre muestras, y reconfirma la condición antes de intervenir. Los tiempos son mínimos. Una recuperación puede interrumpir a los clientes durante varios segundos.
+
+| Estado | Acción y límite |
+|---|---|
+| `Disconnected` | Intenta conectar el perfil local guardado. Para desconectarte voluntariamente, pausa la tarea. |
+| `NoLeaseOrRoute`, `Offline` | Renueva DHCP solo en el Wi‑Fi elegido. Si sigue mal, desconecta y reconecta el perfil. Ante otra serie confirmada y al menos 15 minutos después puede reiniciar ese adaptador físico. Hay dos etapas por episodio y un mínimo de 15 minutos entre intentos Wi‑Fi. |
+| `StoppedICS` | Con el origen disponible, arranca SharedAccess. Si faltan los dos puertos tras el arranque, continúa la reparación dentro del mismo intento. |
+| `MissingPorts` | Con Internet de origen, vuelve a verificar los roles, desactiva y restaura exclusivamente esa pareja y comprueba el resultado. Un intento por episodio y al menos 45 minutos entre reparaciones de ICS. |
+| `MissingDHCP`, `MissingDNS` | Solo falta un puerto. Revisar qué proceso atiende UDP 67 y 53 en la interfaz privada. |
+| `DnsOrPortal`, `OtherRoute`, `MissingProfile`, `Skip` | Revisar DNS, inicio de sesión del proveedor, VPN, perfil o permisos. El monitor se abstiene de reiniciar la radio en esos estados. |
+| `Inactive`, `Changed`, `CheckRoles`, `Error` | Revisar el enlace, las dos interfaces y los roles actuales. Un error de ejecución también se refleja en el resultado de la tarea. |
+
+## Si vuelve a ocurrir
+
+En Windows PowerShell de 64 bits como administrador, desde la carpeta extraída, toma esta lectura antes de apagar el Wi‑Fi.
+
+```powershell
+$scripts = '.\skill\maintain-ethernet-sharing\scripts'
+& "$scripts\Recovery.ps1" -Action Status | ConvertTo-Json -Depth 4
+& "$scripts\Recovery.ps1" -Action History | Select-Object -Last 20
+& "$scripts\Recovery.ps1" -Action Inspect
+& ".\skill\switch-ethernet-mode\scripts\ethernet-mode.ps1" -Action Verify
+& "$scripts\Report.ps1" -Days 7
+```
+
+El historial conserva las últimas 512 transiciones y acciones en el registro local. El informe resume eventos DHCP y WLAN disponibles. Una desconexión puede haberse iniciado manualmente. Los conteos pueden cubrir un período menor si Windows rotó sus registros. Para observar ocho horas, deja abierta una consola local. Los contadores acumulados pueden volver a cero si se reinicia un adaptador.
+
+```powershell
+& "$scripts\Report.ps1" -Days 7 -Samples 480 -Interval 60 |
+    ConvertTo-Json -Depth 4 | Set-Content "$env:USERPROFILE\observacion.local.json" -Encoding UTF8
+```
+
+El intervalo se suma al tiempo de cada prueba. Usa Ctrl+C para detener la observación. Los scripts de diagnóstico e historial sustituyen la captura y el informe nocturnos con fecha fija. Los respaldos de alimentación, XML, perfiles e informes privados pertenecen al equipo donde se crearon.
+
+**Prueba desde el AP.** Conecta un teléfono con datos móviles apagados. Comprueba que recibe una IP de la red privada y abre una página nueva. Si el monitor marca Online pero falla el teléfono, anota si falta la red, falla la contraseña, se queda obteniendo dirección o se conecta sin navegar. Contrasta esos datos con el historial. Los puertos y el tráfico de Ethernet por sí solos no prueban navegación de extremo a extremo.

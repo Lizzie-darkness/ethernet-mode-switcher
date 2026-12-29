@@ -10,3 +10,7 @@ obj/
 
 # El binario reproducible se incluye deliberadamente.
 !EthernetModeSwitcher.exe
+*.zip.sha256
+*.local.csv
+*.local.xml
+*.local.jsonl

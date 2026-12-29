@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Status','Inspect','Install','Pause','Resume','Remove')]
+    [ValidateSet('Status','Inspect','History','Install','Update','Pause','Resume','Remove')]
     [string]$Action = 'Status',
     [string]$SourceAdapter,
     [string]$TargetAdapter,
@@ -34,6 +34,7 @@ function Get-LocalConfig {
         throw 'No se pudo identificar un solo Wi-Fi activo. Revisa permisos de ubicacion y adaptadores.'
     }
     $profile = $ssids[0]
+    if ($src.Name -eq $dst.Name -or $profile -match '[\r\n]') { throw 'Revisa los adaptadores y el perfil.' }
     if ($profile -match '[*?"]' -or $src.Name -match '["/]' -or $dst.Name -match '["/]') { throw 'Nombre de red o interfaz no admitido.' }
     $profiles = & $wlan wlan show profiles "interface=$($src.Name)"
     if (!($profiles -cmatch ('^\s*[^:]+:\s*' + [regex]::Escape($profile) + '\s*$'))) {
@@ -47,6 +48,8 @@ function New-MonitorAction($config) {
     # Store data separately from code. SYSTEM never reads a user-editable file at runtime.
     $data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($config | ConvertTo-Json -Compress)))
     $body = Get-Content -LiteralPath $scriptFile -Encoding UTF8 -Raw
+    # Leave room for longer adapter names in the Windows command line.
+    $body = $body -replace '(?m)^[ \t]+',''
     $command = '$settings = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(''' + $data + ''')) | ConvertFrom-Json' +
         [Environment]::NewLine + '& {' + [Environment]::NewLine + $body + [Environment]::NewLine + '} -Config $settings'
     [void][scriptblock]::Create($command)
@@ -73,27 +76,54 @@ function Show-Status {
 }
 
 if ($Action -eq 'Status') { Show-Status; return }
+if ($Action -eq 'History') {
+    (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue).History
+    return
+}
 if ($Action -eq 'Inspect') {
     $config = Get-LocalConfig
     $config | Select-Object Source,Target
     & $scriptFile -Config $config -Inspect
+    if ($isAdmin -and (& $scriptFile -Config $config -CheckSharing)) { 'ICS ready' }
     return
 }
 if (!$Apply -or !$isAdmin) { throw 'Abre Windows PowerShell como administrador y confirma con -Apply.' }
 $task = Get-ScheduledTask -TaskPath '\' | Where-Object TaskName -eq $taskName
 if ($task -and ($task.Principal.UserId -notin 'SYSTEM','S-1-5-18' -or !(Test-Path $key))) { throw 'Conflicto de nombre. Revisa la tarea existente.' }
-if ($Action -eq 'Install') {
+if ($Action -in 'Install','Update') {
+    $legacy = @(Get-ScheduledTask -TaskPath '\' | Where-Object {
+        $_.State -ne 'Disabled' -and $_.TaskName -match '(ICS-Supervision|WiFi-Recovery)$' -and
+            $_.Actions.Arguments -match '(Ensure-.+ICS|Recover-.+WiFi)\.ps1'
+    })
+    if ($legacy) { throw 'Pausa los monitores anteriores de Wi-Fi e ICS antes de continuar.' }
+    if ($Action -eq 'Update' -and (!$task -or $task.State -ne 'Disabled' -or
+        ($task | Get-ScheduledTaskInfo).LastTaskResult -eq 267009)) {
+        throw 'Pausa la tarea existente y espera a que termine antes de actualizar.'
+    }
     $config = Get-LocalConfig
-    if ($task -or (Test-Path $key)) { throw 'Ya existe un monitor. Revisa Status y retira la copia anterior antes de instalar.' }
+    if ($Action -eq 'Install' -and ($task -or (Test-Path $key))) { throw 'Ya existe un monitor. Revisa Status y retira la copia anterior antes de instalar.' }
     if ((& $scriptFile -Config $config -Inspect) -ne 'Online') { throw 'Comprueba Internet, SSID y DHCP del Wi-Fi.' }
     if (!(& $scriptFile -Config $config -CheckSharing)) { throw 'Verifica Share, cable, roles ICS y direccion privada antes de instalar.' }
     $actionSpec = New-MonitorAction $config
+    $description = 'Ethernet Mode Switcher 2.2.0 - Wi-Fi + ICS'
+    if ($Action -eq 'Update') {
+        # Update in place. Keep triggers, principal, pause state and incident history.
+        $task.Actions = @($actionSpec)
+        $task.Description = $description
+        Set-ScheduledTask -InputObject $task | Out-Null
+        $changed = Get-ScheduledTask -TaskPath '\' -TaskName $taskName
+        if ($changed.Actions.Arguments -cne $actionSpec.Arguments -or $changed.State -ne 'Disabled') {
+            throw 'Comprueba la tarea actualizada antes de reanudar.'
+        }
+        Show-Status
+        return
+    }
     $repeat = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
     $boot = New-ScheduledTaskTrigger -AtStartup
     $options = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 3)
     New-Item -Path $key | Out-Null
     try {
-        Register-ScheduledTask -TaskPath '\' -TaskName $taskName -Action $actionSpec -Trigger @($repeat,$boot) -Settings $options -User SYSTEM -RunLevel Highest -Description 'Ethernet Mode Switcher 2.1.0 - Wi-Fi recovery' | Out-Null
+        Register-ScheduledTask -TaskPath '\' -TaskName $taskName -Action $actionSpec -Trigger @($repeat,$boot) -Settings $options -User SYSTEM -RunLevel Highest -Description $description | Out-Null
     } catch {
         Remove-Item -LiteralPath $key -ErrorAction SilentlyContinue
         throw
@@ -105,7 +135,7 @@ if ($Action -eq 'Install') {
         'Pause' { $task | Disable-ScheduledTask | Out-Null }
         'Resume' { $task | Enable-ScheduledTask | Out-Null }
         'Remove' {
-            if ($task.State -eq 'Running') { throw 'Espera a que termine la comprobacion antes de retirar la tarea.' }
+            if ($task.State -eq 'Running' -or ($task | Get-ScheduledTaskInfo).LastTaskResult -eq 267009) { throw 'Espera a que termine la comprobacion antes de retirar la tarea.' }
             $task | Unregister-ScheduledTask -Confirm:$false
             Remove-Item -LiteralPath $key
         }

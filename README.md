@@ -1,12 +1,19 @@
 # Ethernet Mode Switcher
 
-**Windows 11 · Versión 2.1.0** · [Descargar paquete completo](../../releases/latest) · [Migración paso a paso](docs/WINDOWS11.md)
+**Windows 11 · Versión 2.2.0** · [Descargar paquete completo](../../releases/latest) · [Migración paso a paso](docs/WINDOWS11.md)
 
-Para repetir el montaje en otra laptop descarga el ZIP completo de la versión. El ejecutable cambia el modo con un botón. La tarea opcional recupera el Wi‑Fi cuando falla la renovación DHCP o se pierde Internet. Durante la instalación se identifican los puertos y la red de destino.
+Para instalar en otro equipo descarga [EthernetModeSwitcher-2.2.0-Windows11.zip](../../releases/download/v2.2.0/EthernetModeSwitcher-2.2.0-Windows11.zip), extrae la carpeta y sigue la [guía de Windows 11](docs/WINDOWS11.md). El ejecutable alterna el modo del cable. El monitor opcional se instala por separado y también funciona sin la aplicación abierta.
 
-Conmutador mínimo para Windows que resuelve una sola tarea: alternar el puerto Ethernet entre **recibir Internet** y **compartir el Internet del Wi‑Fi hacia un access point**.
+## Recuperación automática
 
-La aplicación visual y la skill para agentes usan el mismo motor PowerShell. No hay dos implementaciones de la configuración de red.
+Una sola tarea comprueba el Wi‑Fi y la conexión compartida cada minuto. Tras tres fallos confirmados puede renovar la dirección, reconectar el perfil y, si persiste el corte, reiniciar el adaptador Wi‑Fi elegido. Cuando falla la asignación de IP a los clientes, revisa el servicio de Windows y sus puertos DHCP y DNS. [Incidentes, límites y recuperación](docs/RECUPERACION.md).
+
+| Para qué sirve | Archivo |
+|---|---|
+| Instalar, actualizar, pausar y ver el historial | [Recovery.ps1](skill/maintain-ethernet-sharing/scripts/Recovery.ps1) |
+| Vigilar el origen y el acceso compartido en segundo plano | [Monitor.ps1](skill/maintain-ethernet-sharing/scripts/Monitor.ps1) |
+| Revisar la última semana y tomar muestras locales | [Report.ps1](skill/maintain-ethernet-sharing/scripts/Report.ps1) |
+| Configurar y verificar la pareja física | [ethernet-mode.ps1](skill/switch-ethernet-mode/scripts/ethernet-mode.ps1) |
 
 ## Los dos modos
 
@@ -47,7 +54,9 @@ Usa $switch-ethernet-mode para compartir el Wi‑Fi por Ethernet.
 Usa $switch-ethernet-mode para volver Ethernet a modo router/DHCP.
 ```
 
-## Compilar
+## Compilar y preparar el ZIP
+
+Desde el código fuente, `powershell -NoProfile -File .\package.ps1` después de compilar ejecuta las pruebas, valida el motor y crea el ZIP para Windows 11 con su hash SHA-256. [Diseño y operación](docs/TECHNICAL.md).
 
 Requisitos: Windows 10/11, Windows PowerShell 5.1 y .NET Framework 4.x incluido con Windows.
 

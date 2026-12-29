@@ -77,13 +77,19 @@ La aplicación compila ese mismo archivo como recurso `EthernetModeSwitcher.ethe
 
 1. Confirmar que Wi‑Fi está conectado y tiene ruta predeterminada.
 2. Desactivar cualquier rol ICS anterior de la pareja.
-3. Deshabilitar DHCP en Ethernet y retirar sus direcciones anteriores.
-4. Asignar `192.168.137.1/24`.
+3. Deshabilitar DHCP en Ethernet y conservar la dirección privada válida si ya existe.
+4. Retirar el resto de direcciones IPv4 y crear `192.168.137.1/24` si falta.
 5. Habilitar Wi‑Fi como ICS público y Ethernet como ICS privado.
 6. Iniciar `SharedAccess`.
-7. Confirmar los roles, la IP privada, el servicio y la salida HTTP por Wi‑Fi.
+7. Verificar enlace, roles, ruta, IP, servicio, DHCP y DNS del proceso SharedAccess y salida HTTP enlazada al Wi-Fi.
 
 No se usa el ping al gateway como prueba decisiva: muchos routers ignoran ICMP aunque enruten correctamente.
+
+## Tarea de recuperación 2.2.0
+
+[Política de recuperación e incidentes](RECUPERACION.md). El instalador identifica ambos adaptadores físicos y captura los GUID y el perfil de la máquina destino. El código se incrusta en la acción con la configuración serializada aparte. La ejecución usa Windows PowerShell 5.1, límite de tres minutos y exclusión de instancias simultáneas. El historial solo contiene horas UTC y estados. Actualizar los archivos en disco requiere también actualizar la tarea.
+
+La supervisión del Wi-Fi y la de ICS comparten un proceso. Un fallo del origen bloquea la reparación del lado privado. Solo se puede restablecer una pareja ya confirmada. Si Windows pierde los roles completos después del arranque, verificar el modo y la pareja localmente. La tarea se inhibe al recibir Internet por cable o al detectar otra pareja.
 
 ## Aplicación visual
 

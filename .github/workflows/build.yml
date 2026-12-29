@@ -35,14 +35,15 @@ jobs:
         shell: powershell
         run: .\tests\Offline.ps1
 
-      - name: Upload executable
+      - name: Package Windows 11 distribution
+        shell: powershell
+        run: .\package.ps1 -OutputDirectory $env:RUNNER_TEMP
+
+      - name: Upload Windows 11 package
         uses: actions/upload-artifact@v4
         with:
           name: EthernetModeSwitcher-windows
+          if-no-files-found: error
           path: |
-            EthernetModeSwitcher.exe
-            SHA256SUMS.txt
-            skill/
-            docs/
-            README.md
-            LICENSE
+            ${{ runner.temp }}/EthernetModeSwitcher-*-Windows11.zip
+            ${{ runner.temp }}/EthernetModeSwitcher-*-Windows11.zip.sha256

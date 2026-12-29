@@ -47,9 +47,48 @@ Assert-Equal (Get-Decision NoLeaseOrRoute 2 20) Wait
 Assert-Equal (Get-Decision NoLeaseOrRoute 3 20) Renew
 function Test-Sharing { return $script:sharing }
 function Get-Health { return $script:health }
-function Set-ItemProperty($LiteralPath,$Name,$Value) { $script:saved = $Value }
-function Get-ItemProperty { [pscustomobject]@{State=$script:saved} }
+function Set-ItemProperty($LiteralPath,$Name,$Value,$Type) {
+    if ($Name -eq 'State') { $script:saved = $Value }
+    if ($Name -eq 'History') { $script:history = $Value }
+}
+function Get-ItemProperty { [pscustomobject]@{State=$script:saved; History=$script:history} }
 function Start-Sleep { }
+function Invoke-Disconnect { $script:health='Disconnected' }
+function Reset-Radio { $script:resets++; $script:health='Disconnected' }
+# Run the service and sharing repair code against fake COM roles only.
+& {
+    $script:started = $script:cycles = 0
+    $script:sharing = $true
+    $script:health = 'MissingPorts'
+    function Start-Service { $script:started++ }
+    function Get-LocalHealth { $script:localResult }
+    function Get-Pair {
+        if (!$script:hasPair) { return }
+        $roles = @{}
+        foreach ($alias in $wifi,$lan) {
+            $item = [pscustomobject]@{SharingEnabled=$true}
+            $item | Add-Member ScriptMethod DisableSharing { $this.SharingEnabled=$false; $script:cycles++ }
+            $item | Add-Member ScriptMethod EnableSharing { $this.SharingEnabled=$true }
+            $roles[$alias]=$item
+        }
+        $script:roles=$roles
+        return $roles
+    }
+    $script:localResult='Online'
+    Assert-Equal (Repair-Local StoppedICS) Online
+    Assert-Equal $script:started 1
+    Assert-Equal $script:cycles 0
+    $script:localResult='MissingPorts'
+    $script:hasPair=$false
+    Assert-Equal (Repair-Local MissingPorts) Changed
+    Assert-Equal $script:cycles 0
+    $script:hasPair=$true
+    Repair-Local StoppedICS | Out-Null
+    Assert-Equal $script:cycles 2
+    Assert-Equal $script:roles[$wifi].SharingEnabled $true
+    Assert-Equal $script:roles[$lan].SharingEnabled $true
+}
+function Repair-Local($fault) { $script:repairs++; $script:health='Online'; return 'Online' }
 # Keep any unmocked native commands out of reach.
 $system = Join-Path $PSScriptRoot 'missing-test-tools'
 function Invoke-Renew { $script:health='Online' }
@@ -74,6 +113,65 @@ Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Disconnected'
 $script:saved = $null
 1..3 | ForEach-Object { Invoke-Monitor }
 Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Reconnect Online'
+# Treat faults on the two sides independently. One healthy UDP port is inconclusive.
+Assert-Equal (Get-Decision StoppedICS 3 44) Wait
+Assert-Equal (Get-Decision MissingPorts 3 45) Repair
+Assert-Equal (Get-Decision MissingDNS 8 60) Idle
+Assert-Equal (Get-Decision MissingDHCP 8 60) Idle
+Assert-Equal (Get-Decision Offline 3 15 1) Restart
+Assert-Equal (Get-Decision Offline 3 90 2) Wait
+Assert-Equal (Get-Decision OtherRoute 3 90) Idle
+Assert-Equal (Get-Decision MissingProfile 3 90) Idle
+Assert-Equal (Get-Decision DnsOrPortal 3 90) Idle
+function Get-CimInstance { [pscustomobject]@{State=$script:service;ProcessId=25} }
+function Get-NetUDPEndpoint {
+    foreach ($port in $script:ports) {
+        [pscustomobject]@{OwningProcess=25; LocalAddress='192.168.137.1'; LocalPort=$port}
+    }
+    [pscustomobject]@{OwningProcess=24; LocalAddress='0.0.0.0'; LocalPort=67}
+    [pscustomobject]@{OwningProcess=25; LocalAddress='127.0.0.1'; LocalPort=53}
+}
+$script:service='Stopped'
+Assert-Equal (Get-LocalHealth) StoppedICS
+$script:service='Running'
+$script:ports=@()
+Assert-Equal (Get-LocalHealth) MissingPorts
+$script:ports=53
+Assert-Equal (Get-LocalHealth) MissingDHCP
+$script:ports=67
+Assert-Equal (Get-LocalHealth) MissingDNS
+$script:ports=53,67
+Assert-Equal (Get-LocalHealth) Online
+$script:saved=$null
+$script:repairs=$script:resets=0
+$script:health='Offline'
+1..2 | ForEach-Object { Invoke-Monitor }
+$script:health='MissingPorts'
+Invoke-Monitor
+Assert-Equal ($script:saved | ConvertFrom-Json).Failures 1
+1..2 | ForEach-Object { Invoke-Monitor }
+Assert-Equal $script:repairs 1
+Assert-Equal ($script:saved | ConvertFrom-Json).Status 'ICS Online'
+$script:health='MissingPorts'
+1..3 | ForEach-Object { Invoke-Monitor }
+Assert-Equal $script:repairs 1
+Assert-Equal $script:resets 0
+$script:health='Online'
+Invoke-Monitor
+$script:health='Offline'
+function Invoke-Renew { }
+function Invoke-Reconnect { $script:health='Offline' }
+1..3 | ForEach-Object { Invoke-Monitor }
+Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Reconnect Offline'
+1..3 | ForEach-Object { Invoke-Monitor }
+Assert-Equal $script:resets 0
+$recorded=$script:saved | ConvertFrom-Json
+$recorded.LastAttempt=[datetime]::UtcNow.AddMinutes(-16).Ticks
+$script:saved=$recorded | ConvertTo-Json -Compress
+Invoke-Monitor
+Assert-Equal $script:resets 1
+Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Restart Offline'
+Assert-Equal ($script:history -join ',' -match 'Attempt MissingPorts') $true
 $exe = Join-Path $root 'EthernetModeSwitcher.exe'
 $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe))
 $stream = $assembly.GetManifestResourceStream('EthernetModeSwitcher.ethernet-mode.ps1')
@@ -82,4 +180,27 @@ try {
     Assert-Equal ([BitConverter]::ToString($hash).Replace('-','')) (Get-FileHash "$root\skill\switch-ethernet-mode\scripts\ethernet-mode.ps1").Hash
 } finally { $stream.Dispose() }
 Assert-Equal (Get-FileHash $exe).Hash ((Get-Content "$root\SHA256SUMS.txt" -Raw) -split ' ')[0]
+# Exercise the actual IPv4 helper without touching the network.
+& {
+    $engine = Get-Content "$root\skill\switch-ethernet-mode\scripts\ethernet-mode.ps1" -Raw -Encoding UTF8
+    $first = $engine.IndexOf('function Set-PrivateAddress')
+    . ([scriptblock]::Create($engine.Substring($first,$engine.IndexOf('function Set-ShareMode')-$first)))
+    $TargetAdapter = 'USB LAN'
+    $script:changes = @()
+    function Get-NetIPAddress { $script:addresses }
+    function Remove-NetIPAddress { process { $script:changes += "remove $($_.IPAddress)" } }
+    function New-NetIPAddress($InterfaceAlias,$AddressFamily,$IPAddress,$PrefixLength) {
+        $script:changes += "add $InterfaceAlias $IPAddress/$PrefixLength"
+    }
+    $script:addresses = [pscustomobject]@{IPAddress='192.168.137.1';PrefixLength=24;AddressState='Preferred';SkipAsSource=$false}
+    Set-PrivateAddress
+    Assert-Equal $script:changes.Count 0
+    $script:addresses.PrefixLength = 16
+    Set-PrivateAddress
+    Assert-Equal ($script:changes -join ',') 'remove 192.168.137.1,add USB LAN 192.168.137.1/24'
+    $script:addresses = @()
+    $script:changes = @()
+    Set-PrivateAddress
+    Assert-Equal ($script:changes -join ',') 'add USB LAN 192.168.137.1/24'
+}
 'Offline checks passed'

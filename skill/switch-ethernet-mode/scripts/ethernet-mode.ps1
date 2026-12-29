@@ -173,6 +173,22 @@ function Set-ReceiveMode {
     Start-Sleep -Seconds 2
 }
 
+function Set-PrivateAddress {
+    $addresses = @(Get-NetIPAddress -InterfaceAlias $TargetAdapter -AddressFamily IPv4 -ErrorAction SilentlyContinue)
+    $keep = $false
+    foreach ($address in $addresses) {
+        if ($address.IPAddress -eq '192.168.137.1' -and $address.PrefixLength -eq 24 -and
+            $address.AddressState -in 'Preferred','Tentative' -and !$address.SkipAsSource) {
+            $keep = $true
+        } else {
+            $address | Remove-NetIPAddress -Confirm:$false
+        }
+    }
+    if (!$keep) {
+        New-NetIPAddress -InterfaceAlias $TargetAdapter -AddressFamily IPv4 -IPAddress '192.168.137.1' -PrefixLength 24 | Out-Null
+    }
+}
+
 function Set-ShareMode {
     $sourceNetAdapter = Get-NetAdapter -Name $SourceAdapter -ErrorAction Stop
     if ($sourceNetAdapter.Status -ne 'Up') { throw "El adaptador de origen '$SourceAdapter' no está conectado." }
@@ -185,9 +201,7 @@ function Set-ShareMode {
     Disable-SelectedSharing -Manager $manager
 
     Set-NetIPInterface -InterfaceAlias $TargetAdapter -AddressFamily IPv4 -Dhcp Disabled
-    Get-NetIPAddress -InterfaceAlias $TargetAdapter -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-        Remove-NetIPAddress -Confirm:$false
-    New-NetIPAddress -InterfaceAlias $TargetAdapter -AddressFamily IPv4 -IPAddress '192.168.137.1' -PrefixLength 24 | Out-Null
+    Set-PrivateAddress
     Set-DnsClientServerAddress -InterfaceAlias $TargetAdapter -ResetServerAddresses
 
     $sourceConfiguration = $manager.INetSharingConfigurationForINetConnection($sourceConnection)
@@ -233,6 +247,13 @@ function Test-CurrentMode {
         Add-Check 'ICS origen público' ($state.Ics.SourceEnabled -and $state.Ics.SourceRole -eq 'Public') ($state.Ics.SourceRole)
         Add-Check 'ICS Ethernet privado' ($state.Ics.TargetEnabled -and $state.Ics.TargetRole -eq 'Private') ($state.Ics.TargetRole)
         Add-Check 'Servicio SharedAccess' ($state.SharedAccessService -eq 'Running') $state.SharedAccessService
+        $svc = Get-CimInstance Win32_Service -Filter "Name='SharedAccess'"
+        $listening = @(Get-NetUDPEndpoint | Where-Object {
+            $svc.State -eq 'Running' -and $_.OwningProcess -eq $svc.ProcessId -and
+            $_.LocalAddress -in '192.168.137.1','0.0.0.0'
+        } | Select-Object -ExpandProperty LocalPort)
+        Add-Check 'DHCP de ICS (UDP 67)' (67 -in $listening) '192.168.137.1'
+        Add-Check 'DNS de ICS (UDP 53)' (53 -in $listening) '192.168.137.1'
         $sourceAddress = Get-NetIPAddress -InterfaceAlias $SourceAdapter -AddressFamily IPv4 -AddressState Preferred -ErrorAction SilentlyContinue |
             Where-Object { $_.IPAddress -notlike '169.254.*' } |
             Select-Object -First 1 -ExpandProperty IPAddress
