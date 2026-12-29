@@ -20,14 +20,16 @@ Olvidar la red y restablecer el contador de datos precedió a un reinicio. La ev
 
 Primero comprueba los dos dispositivos físicos por nombre e identificador, el enlace, DHCP, la dirección privada sin ruta predeterminada y los dos roles de ICS. Ante otra pareja, modo Recibir o cable desconectado queda inactivo. Comprueba la red elegida y enlaza las pruebas HTTPS a la IPv4 del Wi‑Fi. Consulta Google, Microsoft y, como alternativa por dirección IP, Cloudflare. Las pruebas dependen de la salida directa y de certificados TLS válidos.
 
-Exige tres comprobaciones fallidas del mismo lado, con menos de cuatro minutos entre muestras, y reconfirma la condición antes de intervenir. Los tiempos son mínimos. Una recuperación puede interrumpir a los clientes durante varios segundos.
+Desde 2.2.1, si detecta un fallo que permite actuar y ya venció la espera, el monitor hace otras dos pruebas en la misma ejecución. Deja 5 segundos entre el fin de una prueba y el inicio de la siguiente. Solo actúa si obtiene el mismo fallo tres veces y la pareja sigue siendo válida. Si cambia el fallo o se recupera la red, registra `Changed` y cancela esa intervención.
+
+La revisión ordinaria corre cada minuto. Con un fallo de detección inmediata, como perder la dirección IP, se agregan 10 segundos de espera desde la primera detección. Al tiempo total se suman la espera hasta la próxima revisión, las pruebas de red y la recuperación. Las conexiones HTTPS que agotan su tiempo de espera pueden alargar la detección. La primera acción no tiene espera adicional si no hay un intento reciente. Las pausas de 2 minutos para el Wi‑Fi y 5 para ICS se miden desde el inicio del último intento de cada lado. Cada intervención puede interrumpir brevemente a los clientes.
 
 | Estado | Acción y límite |
 |---|---|
 | `Disconnected` | Intenta conectar el perfil local guardado. Para desconectarte voluntariamente, pausa la tarea. |
-| `NoLeaseOrRoute`, `Offline` | Renueva DHCP solo en el Wi‑Fi elegido. Si sigue mal, desconecta y reconecta el perfil. Ante otra serie confirmada y al menos 15 minutos después puede reiniciar ese adaptador físico. Hay dos etapas por episodio y un mínimo de 15 minutos entre intentos Wi‑Fi. |
+| `NoLeaseOrRoute`, `Offline` | Renueva DHCP solo en el Wi‑Fi elegido. Si sigue mal, desconecta y reconecta el perfil. Ante otra serie confirmada y al menos 2 minutos después puede reiniciar ese adaptador físico. Hay dos etapas por episodio y un mínimo de 2 minutos entre intentos Wi‑Fi. |
 | `StoppedICS` | Con el origen disponible, arranca SharedAccess. Si faltan los dos puertos tras el arranque, continúa la reparación dentro del mismo intento. |
-| `MissingPorts` | Con Internet de origen, vuelve a verificar los roles, desactiva y restaura exclusivamente esa pareja y comprueba el resultado. Un intento por episodio y al menos 45 minutos entre reparaciones de ICS. |
+| `MissingPorts` | Con Internet de origen, vuelve a verificar los roles, desactiva y restaura exclusivamente esa pareja y comprueba el resultado. Un intento por episodio y al menos 5 minutos entre reparaciones de ICS. |
 | `MissingDHCP`, `MissingDNS` | Solo falta un puerto. Revisar qué proceso atiende UDP 67 y 53 en la interfaz privada. |
 | `DnsOrPortal`, `OtherRoute`, `MissingProfile`, `Skip` | Revisar DNS, inicio de sesión del proveedor, VPN, perfil o permisos. El monitor se abstiene de reiniciar la radio en esos estados. |
 | `Inactive`, `Changed`, `CheckRoles`, `Error` | Revisar el enlace, las dos interfaces y los roles actuales. Un error de ejecución también se refleja en el resultado de la tarea. |

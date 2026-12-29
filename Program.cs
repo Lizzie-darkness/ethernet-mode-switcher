@@ -15,8 +15,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Alterna Ethernet entre DHCP e Internet Connection Sharing")]
 [assembly: AssemblyCompany("Open source contributors")]
 [assembly: AssemblyProduct("Conmutador de Ethernet")]
-[assembly: AssemblyVersion("2.2.0.0")]
-[assembly: AssemblyFileVersion("2.2.0.0")]
+[assembly: AssemblyVersion("2.2.1.0")]
+[assembly: AssemblyFileVersion("2.2.1.0")]
 
 namespace EthernetModeSwitcher
 {

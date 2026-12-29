@@ -39,20 +39,25 @@ if ($command.Contains($sample.Profile)) { throw 'Profile was interpolated as cod
 $body = Get-Content "$folder\Monitor.ps1" -Raw
 $definitions = $body.Substring(0,$body.LastIndexOf('if ($Inspect)'))
 . ([scriptblock]::Create($definitions)) -Config $sample
-Assert-Equal (Get-Decision Online 4 30) Idle
-Assert-Equal (Get-Decision Skip 4 30) Idle
-Assert-Equal (Get-Decision Disconnected 3 15) Connect
-Assert-Equal (Get-Decision Offline 4 14) Wait
-Assert-Equal (Get-Decision NoLeaseOrRoute 2 20) Wait
-Assert-Equal (Get-Decision NoLeaseOrRoute 3 20) Renew
+Assert-Equal (Get-Decision Online 30) Idle
+Assert-Equal (Get-Decision Skip 30) Idle
+Assert-Equal (Get-Decision Disconnected 2) Connect
+Assert-Equal (Get-Decision Offline 1.99) Wait
+Assert-Equal (Get-Decision NoLeaseOrRoute 1) Wait
+Assert-Equal (Get-Decision NoLeaseOrRoute 2) Renew
 function Test-Sharing { return $script:sharing }
-function Get-Health { return $script:health }
+function Get-Health {
+    $script:probes++
+    if ($script:sequence.Count -gt 0) { return $script:sequence.Dequeue() }
+    return $script:health
+}
+$script:sequence = New-Object System.Collections.Queue
 function Set-ItemProperty($LiteralPath,$Name,$Value,$Type) {
     if ($Name -eq 'State') { $script:saved = $Value }
     if ($Name -eq 'History') { $script:history = $Value }
 }
 function Get-ItemProperty { [pscustomobject]@{State=$script:saved; History=$script:history} }
-function Start-Sleep { }
+function Start-Sleep($Seconds) { $script:waits += $Seconds }
 function Invoke-Disconnect { $script:health='Disconnected' }
 function Reset-Radio { $script:resets++; $script:health='Disconnected' }
 # Run the service and sharing repair code against fake COM roles only.
@@ -98,31 +103,41 @@ $script:health = 'Offline'
 Invoke-Monitor
 Assert-Equal ($script:saved | ConvertFrom-Json).Status Inactive
 $script:sharing = $true
+# Two transient failures followed by a good sample must not trigger a repair.
+$script:waits = $script:probes = 0
+'Offline','Offline','Online' | ForEach-Object { $script:sequence.Enqueue($_) }
 Invoke-Monitor
+Assert-Equal $script:waits 10
+Assert-Equal $script:probes 3
+Assert-Equal ($script:saved | ConvertFrom-Json).Status Changed
+$script:sequence.Enqueue('Offline')
+$script:sequence.Enqueue('MissingPorts')
 Invoke-Monitor
-Assert-Equal ($script:saved | ConvertFrom-Json).Failures 2
+Assert-Equal ($script:saved | ConvertFrom-Json).Status Changed
 $script:health = 'Online'
 Invoke-Monitor
 Assert-Equal ($script:saved | ConvertFrom-Json).Failures 0
 $script:health = 'NoLeaseOrRoute'
-1..3 | ForEach-Object { Invoke-Monitor }
+$script:waits=0
+Invoke-Monitor
+Assert-Equal $script:waits 10
 Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Renew Online'
 $script:health = 'Disconnected'
-1..3 | ForEach-Object { Invoke-Monitor }
+Invoke-Monitor
 Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Disconnected'
 $script:saved = $null
-1..3 | ForEach-Object { Invoke-Monitor }
+Invoke-Monitor
 Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Reconnect Online'
 # Treat faults on the two sides independently. One healthy UDP port is inconclusive.
-Assert-Equal (Get-Decision StoppedICS 3 44) Wait
-Assert-Equal (Get-Decision MissingPorts 3 45) Repair
-Assert-Equal (Get-Decision MissingDNS 8 60) Idle
-Assert-Equal (Get-Decision MissingDHCP 8 60) Idle
-Assert-Equal (Get-Decision Offline 3 15 1) Restart
-Assert-Equal (Get-Decision Offline 3 90 2) Wait
-Assert-Equal (Get-Decision OtherRoute 3 90) Idle
-Assert-Equal (Get-Decision MissingProfile 3 90) Idle
-Assert-Equal (Get-Decision DnsOrPortal 3 90) Idle
+Assert-Equal (Get-Decision StoppedICS 4.99) Wait
+Assert-Equal (Get-Decision MissingPorts 5) Repair
+Assert-Equal (Get-Decision MissingDNS 60) Idle
+Assert-Equal (Get-Decision MissingDHCP 60) Idle
+Assert-Equal (Get-Decision Offline 2 1) Restart
+Assert-Equal (Get-Decision Offline 90 2) Wait
+Assert-Equal (Get-Decision OtherRoute 90) Idle
+Assert-Equal (Get-Decision MissingProfile 90) Idle
+Assert-Equal (Get-Decision DnsOrPortal 90) Idle
 function Get-CimInstance { [pscustomobject]@{State=$script:service;ProcessId=25} }
 function Get-NetUDPEndpoint {
     foreach ($port in $script:ports) {
@@ -144,16 +159,14 @@ $script:ports=53,67
 Assert-Equal (Get-LocalHealth) Online
 $script:saved=$null
 $script:repairs=$script:resets=0
-$script:health='Offline'
-1..2 | ForEach-Object { Invoke-Monitor }
 $script:health='MissingPorts'
+$script:waits = 0
 Invoke-Monitor
-Assert-Equal ($script:saved | ConvertFrom-Json).Failures 1
-1..2 | ForEach-Object { Invoke-Monitor }
+Assert-Equal $script:waits 10
 Assert-Equal $script:repairs 1
 Assert-Equal ($script:saved | ConvertFrom-Json).Status 'ICS Online'
 $script:health='MissingPorts'
-1..3 | ForEach-Object { Invoke-Monitor }
+Invoke-Monitor
 Assert-Equal $script:repairs 1
 Assert-Equal $script:resets 0
 $script:health='Online'
@@ -161,12 +174,12 @@ Invoke-Monitor
 $script:health='Offline'
 function Invoke-Renew { }
 function Invoke-Reconnect { $script:health='Offline' }
-1..3 | ForEach-Object { Invoke-Monitor }
+Invoke-Monitor
 Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Reconnect Offline'
-1..3 | ForEach-Object { Invoke-Monitor }
+Invoke-Monitor
 Assert-Equal $script:resets 0
 $recorded=$script:saved | ConvertFrom-Json
-$recorded.LastAttempt=[datetime]::UtcNow.AddMinutes(-16).Ticks
+$recorded.LastAttempt=[datetime]::UtcNow.AddMinutes(-2).Ticks
 $script:saved=$recorded | ConvertTo-Json -Compress
 Invoke-Monitor
 Assert-Equal $script:resets 1

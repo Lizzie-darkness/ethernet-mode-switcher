@@ -105,17 +105,26 @@ function Get-Health {
     return 'Offline'
 }
 
-function Get-Decision($health,$count,$minutes,$stage=0) {
+function Get-Decision($health,$minutes,$stage=0) {
     if ($health -notin 'Disconnected','NoLeaseOrRoute','Offline','StoppedICS','MissingPorts') { return 'Idle' }
-    if ($minutes -lt 15 -or $count -lt 3) { return 'Wait' }
+    if ($minutes -lt 2) { return 'Wait' }
     if ($health -in 'StoppedICS','MissingPorts') {
-        if ($minutes -lt 45 -or $stage -ge 2) { return 'Wait' }
+        if ($minutes -lt 5 -or $stage -ge 2) { return 'Wait' }
         return 'Repair'
     }
     if ($stage -ge 2) { return 'Wait' }
     if ($health -eq 'Disconnected') { return 'Connect' }
     if ($stage -eq 1) { return 'Restart' }
     return 'Renew'
+}
+
+# Recheck in this run. A transient loss or a different cause cancels the action.
+function Confirm-Fault($expected) {
+    foreach ($sample in 2,3) {
+        Start-Sleep -Seconds 5
+        if (!(Test-Sharing) -or (Get-Health) -ne $expected) { return $false }
+    }
+    return $true
 }
 
 function Save-State($count,$last,$detail) {
@@ -176,10 +185,11 @@ function Invoke-Monitor {
         $group = $kind
         $now = [DateTime]::UtcNow.Ticks
         $limit = if ($kind -eq 'ICS') { $lastICS } else { $last }
-        $decision = Get-Decision $health ($count+1) (($now-$limit)/600000000) $stage
+        $decision = Get-Decision $health (($now-$limit)/[TimeSpan]::TicksPerMinute) $stage
         if ($decision -eq 'Idle') { Save-State 0 $last $health; return }
         if ($decision -eq 'Wait') { Save-State ($count+1) $last $health; return }
-        if (!(Test-Sharing) -or (Get-Health) -ne $health) { Save-State 0 $last 'Changed'; return }
+        if (!(Confirm-Fault $health)) { Save-State 0 $last 'Changed'; return }
+        $now = [DateTime]::UtcNow.Ticks
         if ($decision -eq 'Repair') { $lastICS = $now; $stage = 2 }
         else { $last = $now; $stage++ }
         Save-State 0 $last "Attempt $health"

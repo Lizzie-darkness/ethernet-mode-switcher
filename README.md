@@ -1,12 +1,12 @@
 # Ethernet Mode Switcher
 
-**Windows 11 · Versión 2.2.0** · [Descargar paquete completo](../../releases/latest) · [Migración paso a paso](docs/WINDOWS11.md)
+**Windows 11 · Versión 2.2.1** · [Descargar paquete completo](../../releases/latest) · [Migración paso a paso](docs/WINDOWS11.md)
 
-Para instalar en otro equipo descarga [EthernetModeSwitcher-2.2.0-Windows11.zip](../../releases/download/v2.2.0/EthernetModeSwitcher-2.2.0-Windows11.zip), extrae la carpeta y sigue la [guía de Windows 11](docs/WINDOWS11.md). El ejecutable alterna el modo del cable. El monitor opcional se instala por separado y también funciona sin la aplicación abierta.
+Para instalar en otro equipo descarga [EthernetModeSwitcher-2.2.1-Windows11.zip](../../releases/download/v2.2.1/EthernetModeSwitcher-2.2.1-Windows11.zip), extrae la carpeta y sigue la [guía de Windows 11](docs/WINDOWS11.md). El ejecutable alterna el modo del cable. El monitor opcional se instala por separado y también funciona sin la aplicación abierta.
 
 ## Recuperación automática
 
-Una sola tarea comprueba el Wi‑Fi y la conexión compartida cada minuto. Tras tres fallos confirmados puede renovar la dirección, reconectar el perfil y, si persiste el corte, reiniciar el adaptador Wi‑Fi elegido. Cuando falla la asignación de IP a los clientes, revisa el servicio de Windows y sus puertos DHCP y DNS. [Incidentes, límites y recuperación](docs/RECUPERACION.md).
+Una sola tarea comprueba el Wi‑Fi y la conexión compartida cada minuto. Si detecta un fallo, lo vuelve a comprobar dos veces a intervalos de 5 segundos. Tras tres fallos iguales puede renovar la dirección, reconectar el perfil y, si persiste el corte, reiniciar el adaptador Wi‑Fi elegido. Cuando falla la asignación de IP a los clientes, revisa el servicio de Windows y sus puertos DHCP y DNS. [Incidentes, límites y recuperación](docs/RECUPERACION.md).
 
 | Para qué sirve | Archivo |
 |---|---|
