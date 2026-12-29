@@ -74,6 +74,23 @@ function Repair-Local($fault) {
     return Get-Health
 }
 
+function Get-RouteFault($index,$best,$defaults) {
+    if (!$best) { return 'NoLeaseOrRoute' }
+    if ($best.InterfaceIndex -eq $index) { return }
+    # Preserve intentional VPN and host routes. Only act on a failed preferred gateway.
+    if ($best.DestinationPrefix -eq '0.0.0.0/0' -and $defaults.Count -eq 1 -and
+        $null -ne $best.InterfaceMetric -and $null -ne $best.RouteMetric) {
+        $gw = $defaults[0]
+        $cost = [int]$gw.RouteMetric + $gw.InterfaceMetric
+        if ($gw.NextHop -and $gw.NextHop -ne '0.0.0.0' -and $null -ne $gw.InterfaceMetric -and
+            $null -ne $gw.RouteMetric -and $cost -lt ([int]$best.RouteMetric + $best.InterfaceMetric)) {
+            $peer = Get-NetNeighbor -InterfaceIndex $index -IPAddress $gw.NextHop -ErrorAction SilentlyContinue
+            if ($gw.State -eq 'Dead' -or $peer.State -in 'Unreachable','Incomplete') { return 'GatewayDown' }
+        }
+    }
+    return 'OtherRoute'
+}
+
 function Get-Health {
     $adapter = Get-NetAdapter -Name $wifi
     if ($adapter.InterfaceGuid -ne $Config.SourceId) { return 'Skip' }
@@ -89,10 +106,12 @@ function Get-Health {
     $addr = Get-NetIPAddress -InterfaceAlias $wifi -AddressFamily IPv4 -AddressState Preferred -ErrorAction SilentlyContinue |
         Where-Object { $_.PrefixOrigin -eq 'Dhcp' -and $_.IPAddress -notlike '169.254.*' } |
         Select-Object -First 1 -ExpandProperty IPAddress
-    if (!$addr -or !(Get-NetRoute -InterfaceAlias $wifi -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue)) { return 'NoLeaseOrRoute' }
+    $defaults = @(Get-NetRoute -InterfaceAlias $wifi -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue)
+    if (!$addr -or !$defaults.Count) { return 'NoLeaseOrRoute' }
     $route = Find-NetRoute -RemoteIPAddress 1.1.1.1 -ErrorAction SilentlyContinue |
         Where-Object { $_.PSObject.Properties['NextHop'] }
-    if (!$route -or $route.InterfaceIndex -ne $adapter.ifIndex) { return 'OtherRoute' }
+    $fault = Get-RouteFault $adapter.ifIndex $route $defaults
+    if ($fault) { return $fault }
     # Pin the probes to Wi-Fi. A working numeric URL alone is ambiguous.
     foreach ($url in 'https://www.google.com/generate_204','https://www.microsoft.com/','https://1.1.1.1/cdn-cgi/trace') {
         $code = & "$system\curl.exe" -q -4 -I --noproxy '*' --interface $addr --connect-timeout 3 --max-time 5 -s -o NUL -w '%{http_code}' $url
@@ -106,7 +125,7 @@ function Get-Health {
 }
 
 function Get-Decision($health,$minutes,$stage=0) {
-    if ($health -notin 'Disconnected','NoLeaseOrRoute','Offline','StoppedICS','MissingPorts') { return 'Idle' }
+    if ($health -notin 'GatewayDown','Disconnected','NoLeaseOrRoute','Offline','StoppedICS','MissingPorts') { return 'Idle' }
     if ($minutes -lt 2) { return 'Wait' }
     if ($health -in 'StoppedICS','MissingPorts') {
         if ($minutes -lt 5 -or $stage -ge 2) { return 'Wait' }
@@ -114,7 +133,7 @@ function Get-Decision($health,$minutes,$stage=0) {
     }
     if ($stage -ge 2) { return 'Wait' }
     if ($health -eq 'Disconnected') { return 'Connect' }
-    if ($stage -eq 1) { return 'Restart' }
+    if ($stage -eq 1 -or $health -eq 'GatewayDown') { return 'Restart' }
     return 'Renew'
 }
 
@@ -201,13 +220,18 @@ function Invoke-Monitor {
             Invoke-Renew
             if (!(Test-Sharing)) { Save-State 0 $last 'Changed'; return }
             $next = Get-Health
-            if ($next -notin 'Disconnected','NoLeaseOrRoute','Offline') { Save-State 0 $last "Renew $next"; return }
+            if ($next -notin 'GatewayDown','Disconnected','NoLeaseOrRoute','Offline') { Save-State 0 $last "Renew $next"; return }
             if (!(Test-Sharing) -or (Get-Health) -ne $next) { Save-State 0 $last 'Changed'; return }
             if ($next -ne 'Disconnected') { Invoke-Disconnect }
         }
         if ($decision -eq 'Restart') { Reset-Radio }
         if (!(Test-Sharing)) { Save-State 0 $last 'Changed'; return }
         $next = Get-Health
+        if ($decision -eq 'Restart' -and $next -in 'GatewayDown','NoLeaseOrRoute','Offline' -and
+            (Test-Sharing) -and (Get-Health) -eq $next) {
+            Invoke-Disconnect
+            $next = Get-Health
+        }
         if ($next -eq 'Disconnected' -and (Test-Sharing)) {
             Invoke-Reconnect
             $next = Get-Health

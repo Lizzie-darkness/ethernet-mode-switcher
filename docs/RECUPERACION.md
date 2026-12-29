@@ -27,12 +27,21 @@ La revisión ordinaria corre cada minuto. Con un fallo de detección inmediata, 
 | Estado | Acción y límite |
 |---|---|
 | `Disconnected` | Intenta conectar el perfil local guardado. Para desconectarte voluntariamente, pausa la tarea. |
+| `GatewayDown` | Si Windows eligió otra ruta predeterminada de mayor costo y la ruta preferida de Wi-Fi está muerta o el adaptador no logra resolver su puerta de enlace, reinicia directamente el adaptador de origen tras tres confirmaciones. Conserva el intervalo mínimo de 2 minutos. Si Windows sigue sin salida tras reiniciar y se reconfirma el fallo, desconecta y vuelve a conectar el perfil guardado. |
 | `NoLeaseOrRoute`, `Offline` | Renueva DHCP solo en el Wi‑Fi elegido. Si sigue mal, desconecta y reconecta el perfil. Ante otra serie confirmada y al menos 2 minutos después puede reiniciar ese adaptador físico. Hay dos etapas por episodio y un mínimo de 2 minutos entre intentos Wi‑Fi. |
 | `StoppedICS` | Con el origen disponible, arranca SharedAccess. Si faltan los dos puertos tras el arranque, continúa la reparación dentro del mismo intento. |
 | `MissingPorts` | Con Internet de origen, vuelve a verificar los roles, desactiva y restaura exclusivamente esa pareja y comprueba el resultado. Un intento por episodio y al menos 5 minutos entre reparaciones de ICS. |
 | `MissingDHCP`, `MissingDNS` | Solo falta un puerto. Revisar qué proceso atiende UDP 67 y 53 en la interfaz privada. |
 | `DnsOrPortal`, `OtherRoute`, `MissingProfile`, `Skip` | Revisar DNS, inicio de sesión del proveedor, VPN, perfil o permisos. El monitor se abstiene de reiniciar la radio en esos estados. |
 | `Inactive`, `Changed`, `CheckRoles`, `Error` | Revisar el enlace, las dos interfaces y los roles actuales. Un error de ejecución también se refleja en el resultado de la tarea. |
+
+## Corte del 29 de diciembre de 2026 y ajuste 2.2.1-r1
+
+En hora local, el monitor registró `OtherRoute` a las 16:34:28. A las 16:34:41 Windows indicó pérdida de Internet por un fallo de la comprobación ARP del Wi-Fi. El historial carece de intentos automáticos durante el corte. El usuario reinició la interfaz a las 16:42. DHCP rechazó la dirección anterior después de esa intervención. Tras reconectar el perfil a las 16:42:41 Windows confirmó Internet a las 16:42:48. Falta una captura de la tabla de rutas durante el corte para identificar la ruta que Windows eligió y la causa inicial.
+
+La revisión r1 distingue una ruta ausente de una ruta en otra interfaz. Solo evalúa la puerta de enlace si hay una única ruta Wi-Fi predeterminada y la alternativa predeterminada tiene mayor costo total. Una ruta específica, métricas desconocidas, una alternativa preferente o una puerta de enlace sin evidencia de fallo conservan la protección `OtherRoute`. Si la sesión se recupera durante las pruebas se cancela el reinicio. No se modifica la configuración de otras interfaces.
+
+Para volver a 2.2.1 sigue la sección de actualización de [Windows 11](WINDOWS11.md) usando el paquete 2.2.1 y el perfil original o restaura la tarea de confianza respaldada en la misma PC.
 
 ## Si vuelve a ocurrir
 

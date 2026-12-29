@@ -45,6 +45,39 @@ Assert-Equal (Get-Decision Disconnected 2) Connect
 Assert-Equal (Get-Decision Offline 1.99) Wait
 Assert-Equal (Get-Decision NoLeaseOrRoute 1) Wait
 Assert-Equal (Get-Decision NoLeaseOrRoute 2) Renew
+# A fallback default only justifies resetting the preferred Wi-Fi after a gateway failure.
+& {
+    $preferred = [pscustomobject]@{InterfaceIndex=9; RouteMetric=0; InterfaceMetric=50; State='Alive'; NextHop='192.0.2.1'}
+    $other = [pscustomobject]@{InterfaceIndex=12; RouteMetric=9000; InterfaceMetric=25; DestinationPrefix='0.0.0.0/0'}
+    function Get-NetNeighbor($InterfaceIndex,$IPAddress) {
+        Assert-Equal $InterfaceIndex 9
+        Assert-Equal $IPAddress '192.0.2.1'
+        [pscustomobject]@{State=$script:peer}
+    }
+    $script:peer='Unreachable'
+    Assert-Equal (Get-RouteFault 9 $other @($preferred)) GatewayDown
+    $other.DestinationPrefix='1.1.1.1/32'
+    Assert-Equal (Get-RouteFault 9 $other @($preferred)) OtherRoute
+    $other.DestinationPrefix='0.0.0.0/0'
+    $other.RouteMetric=1
+    Assert-Equal (Get-RouteFault 9 $other @($preferred)) OtherRoute
+    $other.RouteMetric=9000
+    $script:peer='Incomplete'
+    Assert-Equal (Get-RouteFault 9 $other @($preferred)) GatewayDown
+    $other.InterfaceMetric=$null
+    Assert-Equal (Get-RouteFault 9 $other @($preferred)) OtherRoute
+    $other.InterfaceMetric=25
+    $script:peer='Reachable'
+    Assert-Equal (Get-RouteFault 9 $other @($preferred)) OtherRoute
+    $preferred.State='Dead'
+    Assert-Equal (Get-RouteFault 9 $other @($preferred)) GatewayDown
+    Assert-Equal (Get-RouteFault 9 $other @($preferred,$preferred)) OtherRoute
+    Assert-Equal (Get-RouteFault 9 $null @($preferred)) NoLeaseOrRoute
+    Assert-Equal (Get-RouteFault 9 $preferred @($preferred)) $null
+}
+Assert-Equal (Get-Decision GatewayDown 1.99) Wait
+Assert-Equal (Get-Decision GatewayDown 2) Restart
+Assert-Equal (Get-Decision GatewayDown 3 2) Wait
 function Test-Sharing { return $script:sharing }
 function Get-Health {
     $script:probes++
@@ -185,6 +218,36 @@ Invoke-Monitor
 Assert-Equal $script:resets 1
 Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Restart Offline'
 Assert-Equal ($script:history -join ',' -match 'Attempt MissingPorts') $true
+# Reproduce the incident without cycling a live adapter.
+& {
+    $script:saved=$null
+    $script:health='GatewayDown'
+    $script:resets=$script:connections=$script:disconnects=$script:waits=0
+    function Reset-Radio { $script:resets++ }
+    function Invoke-Disconnect { $script:disconnects++; $script:health='Disconnected' }
+    function Invoke-Reconnect { $script:connections++; $script:health='Online' }
+    $script:sequence.Enqueue('GatewayDown')
+    $script:sequence.Enqueue('GatewayDown')
+    $script:sequence.Enqueue('OtherRoute')
+    Invoke-Monitor
+    Assert-Equal $script:resets 0
+    $script:waits=0
+    Invoke-Monitor
+    Assert-Equal $script:waits 10
+    Assert-Equal $script:resets 1
+    Assert-Equal $script:disconnects 1
+    Assert-Equal $script:connections 1
+    Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Restart Online'
+    $script:health='GatewayDown'
+    Invoke-Monitor
+    Assert-Equal $script:resets 1
+    $script:saved=$null
+    $script:health='GatewayDown'
+    function Reset-Radio { $script:health='Online' }
+    Invoke-Monitor
+    Assert-Equal $script:disconnects 1
+    Assert-Equal $script:connections 1
+}
 $exe = Join-Path $root 'EthernetModeSwitcher.exe'
 $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe))
 $stream = $assembly.GetManifestResourceStream('EthernetModeSwitcher.ethernet-mode.ps1')
