@@ -1,12 +1,12 @@
 # Ethernet Mode Switcher
 
-**Windows 11 · Versión 2.2.1** · [Descargar paquete completo](../../releases/latest) · [Migración paso a paso](docs/WINDOWS11.md)
+**Windows 11 · Versión 2.2.2** · [Descargar paquete completo](../../releases/latest) · [Migración paso a paso](docs/WINDOWS11.md)
 
-Para instalar en otro equipo descarga [EthernetModeSwitcher-2.2.1-Windows11.zip](../../releases/download/v2.2.1/EthernetModeSwitcher-2.2.1-Windows11.zip), extrae la carpeta y sigue la [guía de Windows 11](docs/WINDOWS11.md). El ejecutable alterna el modo del cable. El monitor opcional se instala por separado y también funciona sin la aplicación abierta.
+Para instalar en otro equipo descarga [EthernetModeSwitcher-2.2.2-Windows11.zip](../../releases/download/v2.2.2/EthernetModeSwitcher-2.2.2-Windows11.zip), extrae la carpeta y sigue la [guía de Windows 11](docs/WINDOWS11.md). El ejecutable alterna el modo del cable. El monitor opcional se instala por separado y también funciona sin la aplicación abierta.
 
 ## Recuperación automática
 
-Una sola tarea comprueba el Wi‑Fi y la conexión compartida cada minuto. Si detecta un fallo, lo vuelve a comprobar dos veces a intervalos de 5 segundos. Tras tres fallos iguales puede renovar la dirección, reconectar el perfil y, si persiste el corte, reiniciar el adaptador Wi‑Fi elegido. Cuando falla la asignación de IP a los clientes, revisa el servicio de Windows y sus puertos DHCP y DNS. [Incidentes, límites y recuperación](docs/RECUPERACION.md).
+La tarea revisa el Wi-Fi y la conexión compartida cada minuto. Antes de actuar confirma el mismo fallo tres veces, con 5 segundos entre pruebas. Si hay dirección IP y ruta pero falla Internet, reconecta el perfil guardado y comprueba la salida a los 3 segundos. Si hace falta, vuelve a comprobarla 12 segundos después. También distingue un fallo de la puerta de enlace de una ruta preferente de otra red. [Incidentes y límites de recuperación](docs/RECUPERACION.md).
 
 | Para qué sirve | Archivo |
 |---|---|

@@ -14,11 +14,11 @@ Resuelve [Recovery.ps1](scripts/Recovery.ps1) y [Monitor.ps1](scripts/Monitor.ps
 3. En una laptop nueva, identifica un Wi-Fi físico conectado con perfil guardado para todos los usuarios y un Ethernet físico dedicado al AP en puente, sin DHCP del AP. Si hay ambigüedad, usa nombres exactos con `-SourceAdapter` y `-TargetAdapter` en ambos scripts. Revisa IP manual, posible conflicto de subred y dependencia de acceso remoto. Para transiciones con autorización explícita usa la skill de conmutación y verifica Share antes de instalar el monitor.
 4. Para gestionar la tarea ejecuta `Recovery.ps1 -Action Install|Update|Pause|Resume|Remove -Apply` eligiendo una sola acción, en consola de administrador. Obtén autorización para el cambio concreto. Pausar evita nuevas ejecuciones, espera a que termine la actual. Detente ante un fallo o cancelación. Comprueba tarea, registro y conectividad. Si cambió el perfil o hardware, vuelve a instalar tras revisar la nueva pareja. Evita alternar ICS a ciegas.
 
-## Supervisión 2.2.1
+## Supervisión 2.2.2
 
 Ejecuta `Recovery.ps1 -Action History` y [Report.ps1](scripts/Report.ps1) con `-Days 7`. Correlaciona los cambios de estado con DHCP del adaptador de origen. Verifica si hay otras tareas que renueven IPv4, reinicien Wi-Fi o alternen ICS. Para actualizar, respalda la tarea, pausa la versión previa y espera a que termine. Ejecuta Update y después Resume con -Apply. Comprueba que SYSTEM haya ejecutado la versión esperada y que el estado avance dos veces. Mantén fuera del repositorio XML, perfiles, bitácoras y datos de la máquina.
 
-Revisa servicio, propiedad de los puertos UDP 67 y 53 y roles. Un puerto ausente, una ruta ajena o un portal requieren diagnóstico. El monitor comparte solo la pareja verificada. Las pruebas simuladas cubren tres fallos, 5 segundos entre pruebas de confirmación, 2 minutos entre intentos de Wi-Fi y 5 minutos para ICS. Para comprobar el AP usa también un cliente.
+Distingue GatewayDown de OtherRoute. Comprueba la ruta seleccionada, las métricas y el vecino IPv4 de la puerta de enlace antes de atribuir el corte a Wi-Fi. Ante Offline con IP y ruta, verifica el resultado de la reconexión y las pruebas a los 3 y 15 segundos. Revisa servicio, propiedad de los puertos UDP 67 y 53 y roles. Un puerto ausente, una ruta ajena o un portal requieren diagnóstico. El monitor comparte solo la pareja verificada. Las pruebas simuladas cubren tres fallos, 5 segundos entre pruebas de confirmación, 2 minutos entre intentos de Wi-Fi y 5 minutos para ICS. Para comprobar el AP usa también un cliente.
 
 ## Mejoras y versiones
 
