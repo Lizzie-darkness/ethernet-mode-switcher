@@ -28,7 +28,8 @@ La revisión ordinaria corre cada minuto. Con un fallo de detección inmediata, 
 |---|---|
 | `Disconnected` | Intenta conectar el perfil local guardado. Para desconectarte voluntariamente, pausa la tarea. |
 | `GatewayDown` | Si Windows eligió otra ruta predeterminada de mayor costo y la ruta preferida de Wi-Fi está muerta o el adaptador no logra resolver su puerta de enlace, reinicia directamente el adaptador de origen tras tres confirmaciones. Conserva el intervalo mínimo de 2 minutos. Si Windows sigue sin salida tras reiniciar y se reconfirma el fallo, desconecta y vuelve a conectar el perfil guardado. |
-| `NoLeaseOrRoute`, `Offline` | Renueva DHCP solo en el Wi‑Fi elegido. Si sigue mal, desconecta y reconecta el perfil. Ante otra serie confirmada y al menos 2 minutos después puede reiniciar ese adaptador físico. Hay dos etapas por episodio y un mínimo de 2 minutos entre intentos Wi‑Fi. |
+| `NoLeaseOrRoute` | Renueva DHCP solo en el Wi-Fi elegido y reevalúa el enlace. Si persiste un fallo confirmado, puede reconectar el perfil. |
+| `Offline` | Con IP y ruta válidas, si fallan las tres series HTTPS, reconecta directamente el perfil Wi-Fi guardado en el primer intento. Si persiste el corte, la siguiente intervención puede reiniciar el adaptador de origen. Conserva dos etapas por episodio y al menos 2 minutos entre intentos de Wi-Fi. |
 | `StoppedICS` | Con el origen disponible, arranca SharedAccess. Si faltan los dos puertos tras el arranque, continúa la reparación dentro del mismo intento. |
 | `MissingPorts` | Con Internet de origen, vuelve a verificar los roles, desactiva y restaura exclusivamente esa pareja y comprueba el resultado. Un intento por episodio y al menos 5 minutos entre reparaciones de ICS. |
 | `MissingDHCP`, `MissingDNS` | Solo falta un puerto. Revisar qué proceso atiende UDP 67 y 53 en la interfaz privada. |
@@ -42,6 +43,14 @@ En hora local, el monitor registró `OtherRoute` a las 16:34:28. A las 16:34:41 
 La revisión r1 distingue una ruta ausente de una ruta en otra interfaz. Solo evalúa la puerta de enlace si hay una única ruta Wi-Fi predeterminada y la alternativa predeterminada tiene mayor costo total. Una ruta específica, métricas desconocidas, una alternativa preferente o una puerta de enlace sin evidencia de fallo conservan la protección `OtherRoute`. Si la sesión se recupera durante las pruebas se cancela el reinicio. No se modifica la configuración de otras interfaces.
 
 Para volver a 2.2.1 sigue la sección de actualización de [Windows 11](WINDOWS11.md) usando el paquete 2.2.1 y el perfil original o restaura la tarea de confianza respaldada en la misma PC.
+
+## Recuperación del 29 de diciembre a las 19:32 y ajuste 2.2.1-r2
+
+Windows registró pérdida de Internet a las 19:31:47.761 y el monitor inició la reparación de `Offline` a las 19:32:00.551. WLAN registró desconexión a las 19:32:25 y reconexión a las 19:32:30. La prueba HTTP de Windows confirmó Internet a las 19:32:31.525. El monitor confirmó `Reconnect Online` a las 19:32:47.962. La recuperación según Windows tomó 43.8 segundos desde su primer aviso. El monitor tardó 47.4 segundos desde el inicio de su intervención hasta declararla exitosa. El intento anterior, a las 18:00, tomó 53.8 segundos entre esos mismos estados. Son dos mediciones locales de la revisión r1. La hora exacta de la primera pérdida de tráfico de un cliente del AP se desconoce.
+
+La revisión r2 evita renovar DHCP antes de reconectar cuando el equipo ya conserva su dirección y su ruta. Tras pedir la conexión, espera 3 segundos y verifica Internet. Si todavía falla, deja otros 12 segundos y vuelve a comprobarlo sin iniciar una segunda reconexión. La revisión ordinaria sigue siendo cada minuto. Estas pausas se suman al tiempo de las consultas, de las tres comprobaciones del fallo y de la respuesta del proveedor.
+
+Para volver a r1, pausa la tarea, espera a que termine y restaura el XML respaldado en la misma PC antes de esta actualización. Verifica la descripción y dos ejecuciones del monitor.
 
 ## Si vuelve a ocurrir
 

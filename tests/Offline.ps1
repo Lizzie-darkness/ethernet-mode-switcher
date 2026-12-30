@@ -166,6 +166,7 @@ Assert-Equal (Get-Decision StoppedICS 4.99) Wait
 Assert-Equal (Get-Decision MissingPorts 5) Repair
 Assert-Equal (Get-Decision MissingDNS 60) Idle
 Assert-Equal (Get-Decision MissingDHCP 60) Idle
+Assert-Equal (Get-Decision Offline 2) Reconnect
 Assert-Equal (Get-Decision Offline 2 1) Restart
 Assert-Equal (Get-Decision Offline 90 2) Wait
 Assert-Equal (Get-Decision OtherRoute 90) Idle
@@ -233,7 +234,7 @@ Assert-Equal ($script:history -join ',' -match 'Attempt MissingPorts') $true
     Assert-Equal $script:resets 0
     $script:waits=0
     Invoke-Monitor
-    Assert-Equal $script:waits 10
+    Assert-Equal $script:waits 13
     Assert-Equal $script:resets 1
     Assert-Equal $script:disconnects 1
     Assert-Equal $script:connections 1
@@ -247,6 +248,30 @@ Assert-Equal ($script:history -join ',' -match 'Attempt MissingPorts') $true
     Invoke-Monitor
     Assert-Equal $script:disconnects 1
     Assert-Equal $script:connections 1
+}
+# The 19:32 incident had a valid Wi-Fi address and route. Simulate both settling times.
+& {
+    function Invoke-Renew { throw 'Offline must skip DHCP renewal' }
+    function Invoke-Reconnect { $script:connections++; $script:health='Online' }
+    function Invoke-Disconnect { $script:disconnects++; $script:health='Disconnected' }
+    $script:connections=$script:disconnects=0
+    $script:saved=$null
+    $script:waits=0
+    $script:health='Offline'
+    Invoke-Monitor
+    Assert-Equal $script:waits 13
+    Assert-Equal $script:connections 1
+    Assert-Equal $script:disconnects 1
+    Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Reconnect Online'
+    # A slow AP gets the remaining 12 seconds before we declare failure.
+    $script:saved=$null
+    $script:waits=0
+    $script:health='Offline'
+    function Invoke-Reconnect { $script:connections++; $script:sequence.Enqueue('NoLeaseOrRoute'); $script:health='Online' }
+    Invoke-Monitor
+    Assert-Equal $script:waits 25
+    Assert-Equal $script:connections 2
+    Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Reconnect Online'
 }
 $exe = Join-Path $root 'EthernetModeSwitcher.exe'
 $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe))

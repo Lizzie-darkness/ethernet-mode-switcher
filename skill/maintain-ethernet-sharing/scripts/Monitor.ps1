@@ -134,6 +134,7 @@ function Get-Decision($health,$minutes,$stage=0) {
     if ($stage -ge 2) { return 'Wait' }
     if ($health -eq 'Disconnected') { return 'Connect' }
     if ($stage -eq 1 -or $health -eq 'GatewayDown') { return 'Restart' }
+    if ($health -eq 'Offline') { return 'Reconnect' }
     return 'Renew'
 }
 
@@ -165,7 +166,6 @@ function Invoke-Renew {
 
 function Invoke-Reconnect {
     & "$system\netsh.exe" wlan connect "name=$($Config.Profile)" "interface=$wifi" | Out-Null
-    Start-Sleep -Seconds 15
 }
 
 function Invoke-Disconnect {
@@ -224,6 +224,10 @@ function Invoke-Monitor {
             if (!(Test-Sharing) -or (Get-Health) -ne $next) { Save-State 0 $last 'Changed'; return }
             if ($next -ne 'Disconnected') { Invoke-Disconnect }
         }
+        if ($decision -eq 'Reconnect') {
+            if (!(Test-Sharing)) { Save-State 0 $last 'Changed'; return }
+            Invoke-Disconnect
+        }
         if ($decision -eq 'Restart') { Reset-Radio }
         if (!(Test-Sharing)) { Save-State 0 $last 'Changed'; return }
         $next = Get-Health
@@ -234,7 +238,12 @@ function Invoke-Monitor {
         }
         if ($next -eq 'Disconnected' -and (Test-Sharing)) {
             Invoke-Reconnect
-            $next = Get-Health
+            foreach ($delay in 3,12) {
+                Start-Sleep -Seconds $delay
+                if (!(Test-Sharing)) { Save-State 0 $last 'Changed'; return }
+                $next = Get-Health
+                if ($next -eq 'Online') { break }
+            }
         }
         $actionName = if ($decision -eq 'Restart') { 'Restart' } else { 'Reconnect' }
         if ($next -eq 'Online') { $stage = 0 }
