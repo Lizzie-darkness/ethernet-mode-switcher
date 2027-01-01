@@ -16,7 +16,7 @@ jobs:
         os: [ubuntu-22.04, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Check installer, CLI and recovery policy
         working-directory: ubuntu
         run: |
@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Build disposable NetworkManager test environment
         run: |
           docker build -t ems-lab - <<'EOF'
@@ -51,5 +51,6 @@ jobs:
           EOF
       - name: Test real NetworkManager profiles on two virtual cables
         run: |
-          docker run --rm --network none --cap-add NET_ADMIN --sysctl net.ipv4.ip_forward=1 \
+          # ss needs visibility into the sockets of the unprivileged dnsmasq inside this container.
+          docker run --rm --network none --cap-add NET_ADMIN --cap-add SYS_PTRACE --sysctl net.ipv4.ip_forward=1 \
             -v "$PWD/ubuntu:/lab:ro" ems-lab bash lab.sh

@@ -85,18 +85,22 @@ def radio(text):
 def services(text):
     # A resolver listening on loopback or another interface does not count.
     dhcp, dns = set(), set()
+    occupied = False
     for line in text.splitlines():
         fields = line.split()
         if len(fields) < 5:
             continue
         owners = set(re.findall(r'"dnsmasq",pid=(\d+)', line))
-        if fields[3] == GATEWAY + ":53":
+        address, _, port = fields[3].rpartition(":")
+        if address.split("%")[0] == GATEWAY and port == "53":
+            occupied = True
             dns.update(owners)
-        if fields[3].endswith(":67"):
+        if port == "67":
+            occupied = True
             dhcp.update(owners)
     if dhcp & dns:
         return "Online"
-    return "PartialServices" if dhcp or dns else "SharedServicesDown"
+    return "PartialServices" if occupied else "SharedServicesDown"
 
 
 def probe(wifi, url):

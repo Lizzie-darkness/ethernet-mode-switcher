@@ -96,6 +96,9 @@ class BackendTests(unittest.TestCase):
         dns = 'UNCONN 0 0 192.168.137.1:53 0.0.0.0:* users:(("dnsmasq",pid=23,fd=5))'
         dhcp = 'UNCONN 0 0 0.0.0.0%eno1:67 0.0.0.0:* users:(("dnsmasq",pid=23,fd=4))'
         self.assertEqual(network.services(dns + "\n" + dhcp), "Online")
+        self.assertEqual(network.services(dns.replace(":53", "%eno1:53") + "\n" + dhcp), "Online")
+        self.assertEqual(network.services(dns.split("users:")[0] + "\n" + dhcp.split("users:")[0]),
+                         "PartialServices")
         self.assertEqual(network.services(dns + "\n" + dhcp.replace("pid=23", "pid=1")), "PartialServices")
         self.assertEqual(network.services(""), "SharedServicesDown")
 
