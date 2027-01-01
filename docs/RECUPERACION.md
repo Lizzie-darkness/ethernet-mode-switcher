@@ -52,11 +52,11 @@ La revisión r2 evita renovar DHCP antes de reconectar cuando el equipo ya conse
 
 Para volver a r1, pausa la tarea, espera a que termine y restaura el XML respaldado en la misma PC antes de esta actualización. Verifica la descripción y dos ejecuciones del monitor.
 
-## Reintentos de Wi-Fi en 2.2.2-r1
+## Reintentos de Wi-Fi en 2.2.3
 
 El 31 de diciembre se reprodujo una caída de la puerta de enlace. El origen volvió a asociarse dos veces y mantuvo solo acceso local. La versión anterior entraba en espera indefinida al llegar a la segunda etapa. El cambio entre `GatewayDown` y `OtherRoute` no restablecía el contador. La reconexión manual recuperó la salida. En otro incidente posterior el monitor reconectó por sí mismo.
 
-La revisión local 2.2.2-r1 conserva los primeros dos intentos, separados por un mínimo de 2 minutos. Si persiste un fallo que permite actuar, a partir de 5 minutos del segundo intento reintenta la recuperación. Tras otros 5 minutos puede reconectar el perfil. En adelante solo intenta reconectar el perfil cada 10 minutos como mínimo, sin reinicios físicos adicionales. Si el adaptador ya está desconectado, intenta conectar el perfil guardado. Cada plazo se mide desde el inicio del intento anterior, y se suman el intervalo del programador, las pruebas y el tiempo de conexión.
+La versión 2.2.3 incorpora la revisión local 2.2.2-r1. Los primeros dos intentos están separados por un mínimo de 2 minutos. Si el fallo persiste y se puede intervenir, el tercer intento queda habilitado 5 minutos después del segundo. Tras otros 5 minutos, el cuarto intenta reconectar el perfil. En adelante solo intenta reconectar el perfil cada 10 minutos como mínimo, sin reinicios físicos adicionales. Si el adaptador ya está desconectado, intenta conectar el perfil guardado. Cada plazo se mide desde el inicio del intento anterior, y se suman el intervalo del programador, las pruebas y el tiempo de conexión.
 
 Cada acción exige tres comprobaciones coincidentes, la pareja física y los roles esperados. Una ruta alternativa intencional (`OtherRoute`), un portal o el cambio a otra red inhiben la reparación. Al comprobar Internet de nuevo, el contador de etapas vuelve a cero. Los límites del servicio compartido se administran por separado.
 

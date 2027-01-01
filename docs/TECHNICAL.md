@@ -85,7 +85,7 @@ La aplicación compila ese mismo archivo como recurso `EthernetModeSwitcher.ethe
 
 No se usa el ping al gateway como prueba decisiva: muchos routers ignoran ICMP aunque enruten correctamente.
 
-## Tarea de recuperación 2.2.2
+## Tarea de recuperación 2.2.3
 
 [Política de recuperación e incidentes](RECUPERACION.md). El instalador identifica ambos adaptadores físicos y captura los GUID y el perfil de la máquina destino. El código se incrusta en la acción con la configuración serializada aparte. La ejecución usa Windows PowerShell 5.1, límite de tres minutos y exclusión de instancias simultáneas. El historial solo contiene horas UTC y estados. Actualizar los archivos en disco requiere también actualizar la tarea.
 

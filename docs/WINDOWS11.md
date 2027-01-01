@@ -1,13 +1,13 @@
 # Migrar a otra laptop con Windows 11
 
-Usa el ZIP `EthernetModeSwitcher-2.2.2-Windows11.zip` de la publicación. El EXE funciona solo para conmutar. Los scripts de recuperación y las skills vienen en el ZIP. El ejecutable y los scripts están sin firma.
+Usa el ZIP `EthernetModeSwitcher-2.2.3-Windows11.zip` de la publicación. El EXE funciona solo para conmutar. Los scripts de recuperación y las skills vienen en el ZIP. El ejecutable y los scripts están sin firma.
 
 ## 1. Preparar y comprobar
 
 Descarga también el archivo `.zip.sha256` junto al ZIP. Desde esa carpeta ejecuta lo siguiente en Windows PowerShell.
 
 ```powershell
-$zip = 'EthernetModeSwitcher-2.2.2-Windows11.zip'
+$zip = 'EthernetModeSwitcher-2.2.3-Windows11.zip'
 if ((Get-FileHash $zip).Hash -ne ((Get-Content "$zip.sha256" -Raw) -split ' ')[0]) { throw 'Hash incorrecto' }
 Expand-Archive -LiteralPath $zip -DestinationPath . -ErrorAction Stop
 Set-Location ([IO.Path]::GetFileNameWithoutExtension($zip))
@@ -60,9 +60,9 @@ Comprueba que el estado sea `Online` y que la fecha UTC avance al repetir Status
 - `NoLeaseOrRoute`, `Offline` y `Disconnected` permiten recuperar el origen si se confirma el fallo.
 - El monitor comprueba por separado la salida Wi‑Fi y los puertos de ICS. Adapta la reparación al fallo. Consulta [Recuperación y diagnóstico](RECUPERACION.md) para ver los límites y las pruebas.
 
-### Actualizar desde 2.1, 2.2.0 o 2.2.1
+### Actualizar una instalación anterior
 
-La versión 2.2.2 incluye las revisiones locales 2.2.1-r1 y 2.2.1-r2. Si ya tienes r2, el código de vigilancia es el mismo. En una instalación anterior, copiar el ZIP o abrir el EXE deja en ejecución la copia antigua. Para actualizar el monitor, abre la carpeta nueva, define la variable `$monitor` del paso 1 y usa los comandos de esta sección en una consola de administrador.
+La versión 2.2.3 incluye el ajuste de la revisión local 2.2.2-r1. Si la descripción de tu tarea indica 2.2.2-r1, ya tienes el mismo código de recuperación. La tarea guarda su propia copia del código. Si vienes de 2.2.2 o de una versión anterior, actualiza la tarea con los scripts nuevos. Abre la carpeta nueva, define la variable `$monitor` del paso 1 y usa los comandos de esta sección en una consola de administrador.
 
 Antes de cambiar una instalación, conserva localmente el paquete anterior y exporta la tarea con el Programador de tareas. El XML contiene el perfil e identificadores de esa PC. Pausa los supervisores antiguos que renueven DHCP o cambien ICS por separado. Deja terminar cualquier ejecución en curso. El nuevo monitor asume ambas funciones.
 
@@ -75,7 +75,7 @@ Antes de cambiar una instalación, conserva localmente el paquete anterior y exp
 & $monitor -Action History
 ```
 
-Comprueba que la descripción indique 2.2.2 y que dos revisiones seguidas marquen `Online`, con hora UTC creciente y resultado 0. Si falla la validación antes de actualizar, reanuda el monitor anterior. Para volver tras actualizar, pausa la tarea, espera a que termine y restaura la exportación local de confianza con el Programador. Vuelve a activar solo los supervisores que estaban activos antes de la migración. Nunca transfieras ese XML a otra PC.
+Después de actualizar, comprueba que la descripción indique 2.2.3 y que dos revisiones seguidas marquen `Online`, con hora UTC creciente y resultado 0. Si falla la validación antes de actualizar, reanuda el monitor anterior. Para volver tras actualizar, pausa la tarea, espera a que termine y restaura la exportación local de confianza con el Programador. Vuelve a activar solo los supervisores que estaban activos antes de la migración. Nunca transfieras ese XML a otra PC.
 
 ## 4. Gestión y reversión
 
