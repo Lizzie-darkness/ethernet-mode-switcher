@@ -35,3 +35,21 @@ jobs:
           /usr/local/bin/ems --version
           sudo /usr/local/bin/ems events --last 1
           sudo /usr/local/bin/ems report
+
+  networkmanager:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build disposable NetworkManager test environment
+        run: |
+          docker build -t ems-lab - <<'EOF'
+          FROM ubuntu:24.04
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              network-manager dnsmasq-base iproute2 nftables dbus python3 iw curl
+          WORKDIR /lab
+          EOF
+      - name: Test real NetworkManager profiles on two virtual cables
+        run: |
+          docker run --rm --network none --cap-add NET_ADMIN --sysctl net.ipv4.ip_forward=1 \
+            -v "$PWD/ubuntu:/lab:ro" ems-lab bash lab.sh
