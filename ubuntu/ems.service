@@ -1,0 +1,17 @@
+[Unit]
+Description=Supervisión de Wi-Fi y Ethernet compartido
+After=NetworkManager.service
+Wants=NetworkManager.service
+ConditionPathExists=/var/lib/ems/config.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ems tick
+TimeoutStartSec=240s
+UMask=0077
+StateDirectory=ems
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

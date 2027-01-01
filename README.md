@@ -1,5 +1,7 @@
 # Ethernet Mode Switcher
 
+**[Ubuntu Server LTS · instalación por terminal](ubuntu/README.md)** · Wi-Fi a Ethernet, modo DHCP, recuperación con systemd y diagnóstico de cortes. Desde la raíz del clon ejecuta `sudo bash ubuntu/install.sh` y luego `ems devices`.
+
 **Windows 11 · Versión 2.2.3** · [Descargar paquete completo](../../releases/latest) · [Migración paso a paso](docs/WINDOWS11.md)
 
 Para instalar en otro equipo descarga [EthernetModeSwitcher-2.2.3-Windows11.zip](../../releases/download/v2.2.3/EthernetModeSwitcher-2.2.3-Windows11.zip), extrae la carpeta y sigue la [guía de Windows 11](docs/WINDOWS11.md). El ejecutable alterna el modo del cable. El monitor opcional se instala por separado y también funciona sin la aplicación abierta.

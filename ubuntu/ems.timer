@@ -1,0 +1,11 @@
+[Unit]
+Description=Comprobar Wi-Fi y Ethernet cada 30 segundos
+
+[Timer]
+OnBootSec=20s
+OnCalendar=*-*-* *:*:00,30
+AccuracySec=1s
+Unit=ems.service
+
+[Install]
+WantedBy=timers.target

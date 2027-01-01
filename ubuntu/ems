@@ -1,0 +1,3 @@
+#!/bin/sh
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+exec /usr/bin/python3 -EsB /usr/local/lib/ems/ems.py "$@"
