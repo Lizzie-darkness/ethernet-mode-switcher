@@ -49,7 +49,7 @@ function New-MonitorAction($config) {
     $data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($config | ConvertTo-Json -Compress)))
     $body = Get-Content -LiteralPath $scriptFile -Encoding UTF8 -Raw
     # Leave room for longer adapter names in the Windows command line.
-    $body = $body -replace '(?m)^[ \t]+',''
+    $body = $body -replace '(?m)^[ \t]*#[^\r\n]*\r?\n','' -replace '(?m)^[ \t]+',''
     $command = '$settings = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(''' + $data + ''')) | ConvertFrom-Json' +
         [Environment]::NewLine + '& {' + [Environment]::NewLine + $body + [Environment]::NewLine + '} -Config $settings'
     [void][scriptblock]::Create($command)
@@ -105,7 +105,7 @@ if ($Action -in 'Install','Update') {
     if ((& $scriptFile -Config $config -Inspect) -ne 'Online') { throw 'Comprueba Internet, SSID y DHCP del Wi-Fi.' }
     if (!(& $scriptFile -Config $config -CheckSharing)) { throw 'Verifica Share, cable, roles ICS y direccion privada antes de instalar.' }
     $actionSpec = New-MonitorAction $config
-    $description = 'Ethernet Mode Switcher 2.2.2 - Wi-Fi + ICS'
+    $description = 'Ethernet Mode Switcher 2.2.2-r1 - Wi-Fi + ICS'
     if ($Action -eq 'Update') {
         # Update in place. Keep triggers, principal, pause state and incident history.
         $task.Actions = @($actionSpec)

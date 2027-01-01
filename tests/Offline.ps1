@@ -30,6 +30,10 @@ foreach ($bad in '','*','Missing','Wireless 2') {
 }
 $sample = [pscustomobject]@{Source='Wireless 2';Target='USB LAN';Profile="Coffee's & (office)";SourceId='a';TargetId='b'}
 function New-ScheduledTaskAction($Execute,$Argument,$WorkingDirectory) { $Argument }
+$longNames = [pscustomobject]@{Source=('Wi-Fi '+('a'*36));Target=('USB '+('b'*36));Profile=('x'*32)
+    SourceId='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'; TargetId='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'}
+$longLine = New-MonitorAction $longNames
+Assert-Equal ($longLine.Length -lt 31150) $true
 $line = New-MonitorAction $sample
 $command = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String(($line -split ' ')[-1]))
 [void][scriptblock]::Create($command)
@@ -168,7 +172,13 @@ Assert-Equal (Get-Decision MissingDNS 60) Idle
 Assert-Equal (Get-Decision MissingDHCP 60) Idle
 Assert-Equal (Get-Decision Offline 2) Reconnect
 Assert-Equal (Get-Decision Offline 2 1) Restart
-Assert-Equal (Get-Decision Offline 90 2) Wait
+Assert-Equal (Get-Decision Offline 4.99 2) Wait
+Assert-Equal (Get-Decision Offline 5 2) Restart
+Assert-Equal (Get-Decision Disconnected 5 2) Connect
+Assert-Equal (Get-Decision Disconnected 9.99 4) Wait
+Assert-Equal (Get-Decision Disconnected 10 4) Connect
+Assert-Equal (Get-Decision MissingPorts 90 2) Wait
+Assert-Equal (Get-Decision Offline 90 2) Restart
 Assert-Equal (Get-Decision OtherRoute 90) Idle
 Assert-Equal (Get-Decision MissingProfile 90) Idle
 Assert-Equal (Get-Decision DnsOrPortal 90) Idle
@@ -271,6 +281,64 @@ Assert-Equal ($script:history -join ',' -match 'Attempt MissingPorts') $true
     Invoke-Monitor
     Assert-Equal $script:waits 25
     Assert-Equal $script:connections 2
+    Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Reconnect Online'
+}
+# Replay Dec 31 with the actual v2.2.2 registry format. No adapter or registry calls.
+& {
+    function Advance-Clock($minutes) {
+        $state=$script:saved | ConvertFrom-Json
+        $state.LastAttempt=[datetime]::UtcNow.AddMinutes(-$minutes).Ticks
+        $script:saved=$state | ConvertTo-Json -Compress
+    }
+    $script:saved=$null
+    $script:resets=$script:connections=0
+    $script:health='GatewayDown'
+    $script:after='NoLeaseOrRoute'
+    function Reset-Radio { $script:resets++; $script:health='Disconnected' }
+    function Invoke-Reconnect { $script:connections++; $script:health=$script:after }
+    function Invoke-Disconnect { $script:health='Disconnected' }
+    Invoke-Monitor
+    Advance-Clock 3
+    $script:after='Offline'
+    Invoke-Monitor
+    Assert-Equal ($script:saved | ConvertFrom-Json).Stage 2
+    Assert-Equal $script:resets 2
+    Advance-Clock 4.9
+    $script:health='GatewayDown'
+    Invoke-Monitor
+    Assert-Equal $script:resets 2
+    Advance-Clock 5
+    $script:health='OtherRoute'
+    Invoke-Monitor
+    Assert-Equal $script:resets 2
+    $script:health='GatewayDown'
+    $script:sequence.Enqueue('GatewayDown')
+    $script:sequence.Enqueue('GatewayDown')
+    $script:sequence.Enqueue('Online')
+    Invoke-Monitor
+    Assert-Equal $script:resets 2
+    $script:waits=0
+    Invoke-Monitor
+    Assert-Equal $script:resets 3
+    Assert-Equal $script:connections 3
+    Assert-Equal ($script:saved | ConvertFrom-Json).Stage 3
+    Advance-Clock 4.9
+    Invoke-Monitor
+    Assert-Equal $script:connections 3
+    Advance-Clock 5
+    Invoke-Monitor
+    Assert-Equal $script:connections 4
+    Assert-Equal ($script:saved | ConvertFrom-Json).Stage 4
+    Advance-Clock 9.9
+    Invoke-Monitor
+    Assert-Equal $script:connections 4
+    Advance-Clock 60
+    $script:health='Disconnected'
+    $script:after='Online'
+    Invoke-Monitor
+    Assert-Equal $script:resets 3
+    Assert-Equal $script:connections 5
+    Assert-Equal ($script:saved | ConvertFrom-Json).Stage 0
     Assert-Equal ($script:saved | ConvertFrom-Json).Status 'Reconnect Online'
 }
 $exe = Join-Path $root 'EthernetModeSwitcher.exe'

@@ -131,9 +131,12 @@ function Get-Decision($health,$minutes,$stage=0) {
         if ($minutes -lt 5 -or $stage -ge 2) { return 'Wait' }
         return 'Repair'
     }
-    if ($stage -ge 2) { return 'Wait' }
+    # After the first pair, retry at +5 and +10 min, then space out profile-only retries.
+    if ($stage -ge 2 -and $minutes -lt 5) { return 'Wait' }
+    if ($stage -ge 4 -and $minutes -lt 10) { return 'Wait' }
     if ($health -eq 'Disconnected') { return 'Connect' }
-    if ($stage -eq 1 -or $health -eq 'GatewayDown') { return 'Restart' }
+    if ($stage -ge 3) { return 'Reconnect' }
+    if ($stage -ge 1 -or $health -eq 'GatewayDown') { return 'Restart' }
     if ($health -eq 'Offline') { return 'Reconnect' }
     return 'Renew'
 }
@@ -210,7 +213,7 @@ function Invoke-Monitor {
         if (!(Confirm-Fault $health)) { Save-State 0 $last 'Changed'; return }
         $now = [DateTime]::UtcNow.Ticks
         if ($decision -eq 'Repair') { $lastICS = $now; $stage = 2 }
-        else { $last = $now; $stage++ }
+        else { $last = $now; $stage = [Math]::Min(4,$stage+1) }
         Save-State 0 $last "Attempt $health"
         if ($decision -eq 'Repair') {
             Save-State 0 $last ("ICS " + (Repair-Local $health))

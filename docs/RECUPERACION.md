@@ -29,7 +29,7 @@ La revisión ordinaria corre cada minuto. Con un fallo de detección inmediata, 
 | `Disconnected` | Intenta conectar el perfil local guardado. Para desconectarte voluntariamente, pausa la tarea. |
 | `GatewayDown` | Si Windows eligió otra ruta predeterminada de mayor costo y la ruta preferida de Wi-Fi está muerta o el adaptador no logra resolver su puerta de enlace, reinicia directamente el adaptador de origen tras tres confirmaciones. Conserva el intervalo mínimo de 2 minutos. Si Windows sigue sin salida tras reiniciar y se reconfirma el fallo, desconecta y vuelve a conectar el perfil guardado. |
 | `NoLeaseOrRoute` | Renueva DHCP solo en el Wi-Fi elegido y reevalúa el enlace. Si persiste un fallo confirmado, puede reconectar el perfil. |
-| `Offline` | Con IP y ruta válidas, si fallan las tres series HTTPS, reconecta directamente el perfil Wi-Fi guardado en el primer intento. Si persiste el corte, la siguiente intervención puede reiniciar el adaptador de origen. Conserva dos etapas por episodio y al menos 2 minutos entre intentos de Wi-Fi. |
+| `Offline` | Con IP y ruta válidas, si fallan las tres series HTTPS, reconecta directamente el perfil Wi-Fi guardado en el primer intento. Si persiste el corte, la siguiente intervención puede reiniciar el adaptador de origen. Consulta el calendario de reintentos de Wi-Fi. |
 | `StoppedICS` | Con el origen disponible, arranca SharedAccess. Si faltan los dos puertos tras el arranque, continúa la reparación dentro del mismo intento. |
 | `MissingPorts` | Con Internet de origen, vuelve a verificar los roles, desactiva y restaura exclusivamente esa pareja y comprueba el resultado. Un intento por episodio y al menos 5 minutos entre reparaciones de ICS. |
 | `MissingDHCP`, `MissingDNS` | Solo falta un puerto. Revisar qué proceso atiende UDP 67 y 53 en la interfaz privada. |
@@ -51,6 +51,16 @@ Windows registró pérdida de Internet a las 19:31:47.761 y el monitor inició l
 La revisión r2 evita renovar DHCP antes de reconectar cuando el equipo ya conserva su dirección y su ruta. Tras pedir la conexión, espera 3 segundos y verifica Internet. Si todavía falla, deja otros 12 segundos y vuelve a comprobarlo sin iniciar una segunda reconexión. La revisión ordinaria sigue siendo cada minuto. Estas pausas se suman al tiempo de las consultas, de las tres comprobaciones del fallo y de la respuesta del proveedor.
 
 Para volver a r1, pausa la tarea, espera a que termine y restaura el XML respaldado en la misma PC antes de esta actualización. Verifica la descripción y dos ejecuciones del monitor.
+
+## Reintentos de Wi-Fi en 2.2.2-r1
+
+El 31 de diciembre se reprodujo una caída de la puerta de enlace. El origen volvió a asociarse dos veces y mantuvo solo acceso local. La versión anterior entraba en espera indefinida al llegar a la segunda etapa. El cambio entre `GatewayDown` y `OtherRoute` no restablecía el contador. La reconexión manual recuperó la salida. En otro incidente posterior el monitor reconectó por sí mismo.
+
+La revisión local 2.2.2-r1 conserva los primeros dos intentos, separados por un mínimo de 2 minutos. Si persiste un fallo que permite actuar, a partir de 5 minutos del segundo intento reintenta la recuperación. Tras otros 5 minutos puede reconectar el perfil. En adelante solo intenta reconectar el perfil cada 10 minutos como mínimo, sin reinicios físicos adicionales. Si el adaptador ya está desconectado, intenta conectar el perfil guardado. Cada plazo se mide desde el inicio del intento anterior, y se suman el intervalo del programador, las pruebas y el tiempo de conexión.
+
+Cada acción exige tres comprobaciones coincidentes, la pareja física y los roles esperados. Una ruta alternativa intencional (`OtherRoute`), un portal o el cambio a otra red inhiben la reparación. Al comprobar Internet de nuevo, el contador de etapas vuelve a cero. Los límites del servicio compartido se administran por separado.
+
+Para verificar la revisión activa, ejecuta `Recovery.ps1 -Action Status` como administrador y revisa la descripción, dos lecturas UTC crecientes y el último resultado. Para volver a la versión previa, pausa, espera el fin de la ejecución, restaura el XML de confianza exportado en esa PC y los scripts correspondientes y revisa la tarea tras reanudarla. Evita compartir el XML o los datos de la instalación.
 
 ## Si vuelve a ocurrir
 
