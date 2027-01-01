@@ -9,7 +9,10 @@ cat > /etc/NetworkManager/conf.d/90-lab.conf <<'EOF'
 plugins=keyfile
 no-auto-default=*
 dns=none
+[keyfile]
+unmanaged-devices=interface-name:peer;interface-name:upstream
 [device]
+match-device=interface-name:ems0;interface-name:wan0
 managed=1
 [device-peer]
 match-device=interface-name:peer;interface-name:upstream
@@ -20,6 +23,13 @@ ip link add ems0 type veth peer name peer
 ip link add wan0 type veth peer name upstream
 ip link set peer up
 ip link set upstream up
+# The container has no udev daemon. Mark just these two test links initialized.
+mkdir -p /run/udev/data
+for nic in ems0 wan0; do
+    index=$(cat "/sys/class/net/$nic/ifindex")
+    printf 'I:1\nE:ID_NET_DRIVER=veth\nE:ID_NET_MANAGED_BY=org.freedesktop.NetworkManager\n' > "/run/udev/data/n$index"
+done
+NetworkManager --print-config
 NetworkManager --no-daemon > /tmp/nm.log 2>&1 &
 trap 'tail -80 /tmp/nm.log; nmcli device status; ss -4 -lunp' ERR
 for i in {1..30}; do
@@ -30,7 +40,7 @@ nmcli device set ems0 managed yes
 nmcli device set wan0 managed yes
 nmcli connection add type ethernet con-name upstream-test ifname wan0 \
   ipv4.method manual ipv4.addresses 192.0.2.2/24 ipv4.gateway 192.0.2.1 ipv6.method disabled
-nmcli -w 15 connection up upstream-test
+nmcli -w 15 connection up upstream-test ifname wan0
 python3 -B - <<'PY'
 from unittest.mock import patch
 from monitor import History
